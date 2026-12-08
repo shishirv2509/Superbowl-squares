@@ -1,8 +1,16 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
 
+// The harness serves netlify.toml's Content-Security-Policy: any violation fails the test (final review M3).
+const cspViolations: string[] = []
+test.beforeEach(({ page }) => {
+  cspViolations.length = 0
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text()) })
+})
+test.afterEach(() => { expect(cspViolations).toEqual([]) })
+
 type Seed = { seasonId: number; players: Record<'dana' | 'marcus' | 'kim', string> }
-const PASSWORD = 'e2e-admin' // the harness's ADMIN_PASSWORD
+const PASSWORD = 'e2e-admin-password' // the harness's ADMIN_PASSWORD
 
 async function reset(request: APIRequestContext, opts: { trivia?: boolean; squaresPerPlayer?: number } = {}): Promise<Seed> {
   const r = await request.post('/__test/reset', { data: opts })
@@ -357,4 +365,67 @@ test('the swap / custom question form keeps what was typed when a poll re-render
   await expect(questions.locator('#custom-prompt')).toHaveCount(0)
   const q2 = (await view(request, s)).trivia.questions.find((q: { position: number }) => q.position === 2)
   expect(q2).toMatchObject({ prompt: 'Touchdowns in the first half', kind: 'ou', line: 7.5 })
+})
+
+test('the confirm sheet starts on Cancel and gives focus back on close; error toasts are alerts (final review M5)', async ({ page, request }) => {
+  const s = await reset(request)
+  await login(page, s)
+  const lockBtn = step(page, 'lock').getByRole('button', { name: 'Lock game now' })
+  await lockBtn.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(lockBtn).toBeFocused()
+  expect((await view(request, s)).season.locked).toBe(false)
+
+  await page.route('**/api/admin/seasons/*/lock', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'INTERNAL' }) }))
+  await lockBtn.click()
+  await dialog.getByRole('button', { name: /^Lock with/ }).click()
+  await expect(page.locator('#toast')).toBeVisible()
+  await expect(page.locator('#toast')).toHaveAttribute('role', 'alert')
+})
+
+test('auto-lock is described as 30 min before kickoff (final review C3)', async ({ page, request }) => {
+  const s = await reset(request)
+  await login(page, s)
+  await expect(step(page, 'lock')).toContainText('Auto-lock 30 min before kickoff')
+  await expect(step(page, 'lock')).toContainText('anthem and coin toss')
+})
+
+test('teams cannot change once questions are drawn; the server refusal is shown and colors still save (final review C2)', async ({ page, request }) => {
+  const s = await reset(request, { trivia: false })
+  await login(page, s)
+  const setup = step(page, 'setup')
+  await expect(setup.getByLabel('Team A (down the side)')).toBeEnabled()
+  await setup.getByLabel('Team A (down the side)').selectOption('PHI')
+  // Questions get drawn (e.g. in another tab) before this save lands.
+  await admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/questions/draw`, {})
+  await setup.getByRole('button', { name: 'Save setup' }).click()
+  await expect(setup.locator('#setup-error')).toContainText("Teams can't change after questions are drawn — redraw questions first")
+  expect((await view(request, s)).season.teams.A.key).toBe('SEA')
+
+  await page.reload()
+  await expect(page.locator('#app')).toBeVisible()
+  await expect(setup.getByLabel('Team A (down the side)')).toBeDisabled()
+  await expect(setup.getByLabel('Team B (across the top)')).toBeDisabled()
+  await expect(setup.locator('#teams-fixed')).toContainText("Teams can't change after questions are drawn")
+  await expect(setup.getByRole('button', { name: /across$/ }).first()).toBeDisabled()
+  await setup.getByLabel('Team A main colour').evaluate((el: HTMLInputElement) => {
+    el.value = '#123456'
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await setup.getByRole('button', { name: 'Save setup' }).click()
+  await expect.poll(async () => (await view(request, s)).season.teams.A.color).toBe('#123456')
+})
+
+test('a later quarter scored before an earlier one shows "Waiting for Q1" with no amount (final review C1)', async ({ page, request }) => {
+  const s = await reset(request)
+  await admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/lock`, { confirmEmpty: true })
+  await admin(request, 'PUT', `/api/admin/seasons/${s.seasonId}/scores/Q2`, { a: 10, b: 7 })
+  await login(page, s)
+  const q2 = step(page, 'results').locator('.pay', { hasText: 'Q2' })
+  await expect(q2).toContainText('Waiting for Q1')
+  await expect(q2.locator('.m')).toHaveText('—')
 })

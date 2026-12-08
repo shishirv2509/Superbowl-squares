@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
+// The harness serves netlify.toml's Content-Security-Policy: any violation fails the test (final review M3).
+const cspViolations: string[] = []
+test.beforeEach(({ page }) => {
+  cspViolations.length = 0
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text()) })
+})
+test.afterEach(() => { expect(cspViolations).toEqual([]) })
+
 type Seed = { seasonId: number; players: Record<'dana' | 'marcus' | 'kim', string> }
 
 async function reset(request: APIRequestContext, opts: { trivia?: boolean; squaresPerPlayer?: number } = {}): Promise<Seed> {
@@ -60,6 +68,15 @@ async function claimViaUi(page: Page, row: number, col: number) {
   await expect(sheet).toContainText('Claim this square?')
   await sheet.getByRole('button', { name: 'Claim square' }).click()
 }
+
+test('pages are served with the netlify.toml security headers (final review M3)', async ({ page }) => {
+  const res = await page.goto('/p/' + '0'.repeat(32))
+  const h = res!.headers()
+  expect(h['content-security-policy']).toContain("script-src 'self'")
+  expect(h['content-security-policy']).toContain("frame-ancestors 'none'")
+  expect(h['x-content-type-options']).toBe('nosniff')
+  expect(h['referrer-policy']).toBe('no-referrer')
+})
 
 test('opening a player link shows the name, both team logos and the Q1 board; token kept out of URLs', async ({ page, request }) => {
   const s = await reset(request)
@@ -219,6 +236,23 @@ test('after the admin locks: Game locked banner with time, no tapping, numbers s
   await expect(page.locator('#lbd')).toContainText('Leaderboard')
 })
 
+test('the trivia sheet switches to locked while the tie-break input has focus (final review T12)', async ({ page, request }) => {
+  const s = await reset(request)
+  const pause = await freezeClock(page)
+  await page.goto(`/p/${s.players.dana}`)
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
+  await page.getByRole('tab', { name: 'Trivia' }).click()
+  const input = page.locator('#qs .q.tb input')
+  await input.focus()
+  await expect(input).toBeFocused()
+  await lock(request, s)
+  await page.clock.runFor(5000)
+  await expect(input).toBeDisabled()
+  await expect(page.locator('#chip')).toHaveText('Locked')
+  await expect(page.locator('#qs .q').nth(0).locator('.everyone')).toBeVisible()
+})
+
 test('winners tab shows each quarter\'s winner and payout, and the winning square glows', async ({ page, request }) => {
   const s = await reset(request, { squaresPerPlayer: 100, trivia: false })
   for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) {
@@ -265,6 +299,21 @@ test('polling runs every 5 s and pauses while the page is hidden', async ({ page
   })
   await expect(cell(page, 7, 7)).toHaveText('KP') // refreshed straight away on return
   expect(views).toBe(3)
+})
+
+test('a rate-limit 403 while the board is showing keeps the board and shows a toast (final review I2)', async ({ page, request }) => {
+  const s = await reset(request)
+  const pause = await freezeClock(page)
+  await page.goto(`/p/${s.players.dana}`)
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
+  await page.route('**/api/player/view', (route) =>
+    route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'FORBIDDEN', message: 'Too many attempts' }) }))
+  await page.clock.runFor(5000)
+  await expect(page.locator('#toast')).toContainText(/too many attempts/i)
+  await expect(page.locator('#app')).toBeVisible()
+  await expect(page.locator('#gate')).toBeHidden()
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
 })
 
 test('player names are rendered as text, never as HTML', async ({ page, request }) => {

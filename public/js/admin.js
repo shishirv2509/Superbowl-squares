@@ -67,9 +67,12 @@ const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', m
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 const dollars = (cents) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2))
 const toCents = (v) => { const n = Number(String(v).trim() || '0'); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN }
-function until(iso) {
+// Mirrors AUTO_LOCK_LEAD_MINUTES in netlify/lib/lock.ts.
+const AUTO_LOCK_LEAD_MINUTES = 30
+const autoLockAt = (iso) => new Date(new Date(iso).getTime() - AUTO_LOCK_LEAD_MINUTES * 60000).toISOString()
+function until(iso, passed = 'kickoff has passed') {
   const ms = new Date(iso).getTime() - Date.now()
-  if (ms <= 0) return 'kickoff has passed'
+  if (ms <= 0) return passed
   const m = Math.round(ms / 60000), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60
   return 'in ' + (d ? `${d} d ` : '') + (d || hh ? `${hh} h ` : '') + `${mm} min`
 }
@@ -104,12 +107,17 @@ function toast(msg, kind = 'error') {
   const t = $('toast')
   t.textContent = msg
   t.className = 'toast' + (kind === 'info' ? ' info' : '')
+  // Errors interrupt (alert); confirmations wait their turn (status).
+  t.setAttribute('role', kind === 'info' ? 'status' : 'alert')
+  t.setAttribute('aria-live', kind === 'info' ? 'polite' : 'assertive')
   t.hidden = false
   clearTimeout(state.toastTimer)
   state.toastTimer = setTimeout(() => { t.hidden = true }, 6000)
 }
 let sheetAction = null
+let sheetReturnFocus = null
 function openSheet({ title, body, ok, danger, action }) {
+  sheetReturnFocus = document.activeElement
   $('sheet-title').textContent = title
   fill($('sheet-body'), body)
   const btn = $('sheet-ok')
@@ -119,9 +127,16 @@ function openSheet({ title, body, ok, danger, action }) {
   sheetAction = action
   btn.dataset.lockSheet = ''
   $('sheet').hidden = false
-  btn.focus()
+  // Never start on the (often destructive) confirm button: a stray Enter must not confirm.
+  $('sheet-cancel').focus()
 }
-function closeSheet() { $('sheet').hidden = true; sheetAction = null }
+function closeSheet() {
+  $('sheet').hidden = true
+  sheetAction = null
+  const back = sheetReturnFocus
+  sheetReturnFocus = null
+  if (back && back.isConnected && typeof back.focus === 'function') back.focus()
+}
 $('sheet-cancel').addEventListener('click', closeSheet)
 $('sheet-bg').addEventListener('click', closeSheet)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet() })
@@ -377,7 +392,7 @@ function renderSetup() {
   const v = state.view
   const sec = $('step-setup').querySelector('.sec')
   if (!v && !state.creating) { fill(sec); setStep('setup', {}); return }
-  const key = state.creating ? 'new' : JSON.stringify([v.season, !!state.teams, state.teamsError])
+  const key = state.creating ? 'new' : JSON.stringify([v.season, !!state.teams, state.teamsError, teamsFixed()])
   if (!state.setup || (!state.setupDirty && key !== state.setupKey)) {
     state.setup = state.creating ? (state.setup && state.setupKey === 'new' ? state.setup : newDraft()) : draftFromView(v)
     state.setupKey = key
@@ -388,16 +403,20 @@ function renderSetup() {
   setStep('setup', state.creating ? { chip: 'New', chipClass: 'warn', now: true } : { chip: locked ? 'Locked' : 'Done', chipClass: 'ok', done: true })
 }
 
+// Drawn questions have the team names baked in, so the server refuses team changes until they are redrawn.
+const teamsFixed = () => !state.creating && !!state.view && !state.view.season.locked && state.view.trivia.questions.length > 0
+
 function teamField(side) {
   const d = state.setup
   const t = d[side]
   const locked = !state.creating && state.view.season.locked
+  const fixed = locked || teamsFixed()
   const label = side === 'A' ? 'Team A (down the side)' : 'Team B (across the top)'
   let picker
   if (!state.teamsError) {
     const opts = (state.teams ?? []).map((x) => h('option', { value: x.key, text: x.name }))
     if (!(state.teams ?? []).some((x) => x.key === t.key)) opts.unshift(h('option', { value: t.key, text: t.name }))
-    picker = h('select', { class: 'in', id: `team-${side}`, 'data-k': `team-${side}`, disabled: locked, onchange: (e) => {
+    picker = h('select', { class: 'in', id: `team-${side}`, 'data-k': `team-${side}`, disabled: fixed, onchange: (e) => {
       const picked = teamFromList(e.target.value)
       if (!picked) return
       const saved = !state.creating && state.view.season.teams[side]
@@ -406,7 +425,7 @@ function teamField(side) {
     } }, opts)
     picker.value = t.key
   } else {
-    picker = h('input', { class: 'in', id: `team-${side}`, 'data-k': `team-${side}`, value: t.name, maxlength: 40, disabled: locked, oninput: (e) => { t.name = e.target.value; markDirty(); setupDerived() } })
+    picker = h('input', { class: 'in', id: `team-${side}`, 'data-k': `team-${side}`, value: t.name, maxlength: 40, disabled: fixed, oninput: (e) => { t.name = e.target.value; markDirty(); setupDerived() } })
   }
   const color = (k) => h('div', { class: 'sw' },
     h('input', { type: 'color', value: t[k], 'aria-label': `${side === 'A' ? 'Team A' : 'Team B'} ${k === 'color' ? 'main' : 'second'} colour`, 'data-k': `${side}-${k}`, disabled: locked,
@@ -414,7 +433,7 @@ function teamField(side) {
     h('span', { text: t[k].toUpperCase() }))
   return h('div', { class: 'f' },
     h('label', { for: `team-${side}`, text: label }), picker,
-    !state.teamsError ? null : h('input', { class: 'in', 'aria-label': `${label} abbreviation`, placeholder: 'Abbreviation, e.g. SEA', value: t.abbr, maxlength: 5, 'data-k': `abbr-${side}`, disabled: locked,
+    !state.teamsError ? null : h('input', { class: 'in', 'aria-label': `${label} abbreviation`, placeholder: 'Abbreviation, e.g. SEA', value: t.abbr, maxlength: 5, 'data-k': `abbr-${side}`, disabled: fixed,
       oninput: (e) => { t.abbr = e.target.value.toUpperCase(); t.key = t.abbr; markDirty() } }),
     h('div', { class: 'row' }, color('color'), color('color2')),
     h('div', { class: 'pv', id: `pv-${side}` }))
@@ -433,15 +452,16 @@ function buildSetup(sec) {
     h('h4', { text: 'Teams and colors' }),
     state.teamsError ? h('div', { class: 'note', text: "Couldn't load the NFL team list. Type the team names and pick colours instead." }) : null,
     teamField('A'), teamField('B'),
+    teamsFixed() ? h('div', { class: 'note', id: 'teams-fixed', text: "Teams can't change after questions are drawn, because the questions name them. Colors can still change. To play with different teams, start a new season." }) : null,
     h('div', { id: 'distinct' }),
     h('div', { class: 'note', text: 'Logos are copied from ESPN to this site when you save, so game night does not depend on ESPN. A team without a logo shows a monogram badge.' }),
     h('div', { class: 'seg2', role: 'group', 'aria-label': 'Which team goes across the top' },
-      [first, second].map((t) => h('button', { type: 'button', class: t === d.B ? 'on' : '', 'aria-pressed': String(t === d.B), disabled: locked, text: `${t.name} across`,
+      [first, second].map((t) => h('button', { type: 'button', class: t === d.B ? 'on' : '', 'aria-pressed': String(t === d.B), disabled: locked || teamsFixed(), text: `${t.name} across`,
         onclick: () => { if (t !== d.B) { [d.A, d.B] = [d.B, d.A]; markDirty(); rebuildSetup() } } }))),
     h('h4', { text: 'Kickoff and cap' }),
     h('div', { class: 'f' }, h('label', { for: 'kickoff', text: 'Kickoff (your timezone)' }),
       h('input', { class: 'in', id: 'kickoff', type: 'datetime-local', 'data-k': 'kickoff', value: d.kickoff, disabled: locked, oninput: (e) => { d.kickoff = e.target.value; markDirty() } })),
-    state.creating ? null : h('div', { class: 'kv' }, h('span', { text: 'Auto-lock at kickoff' }), h('b', { text: state.view.season.autolockEnabled ? 'On' : 'Off' })),
+    state.creating ? null : h('div', { class: 'kv' }, h('span', { text: 'Auto-lock 30 min before kickoff' }), h('b', { text: state.view.season.autolockEnabled ? 'On' : 'Off' })),
     h('div', { class: 'f' }, h('span', { text: 'Squares per player, per quarter' }),
       h('div', { class: 'stp' },
         h('button', { type: 'button', 'aria-label': 'Fewer squares per player', 'data-k': 'cap-minus', disabled: locked, text: '−', onclick: () => { if (d.cap > 1) { d.cap--; markDirty(); setupDerived() } } }),
@@ -777,10 +797,12 @@ function renderLock() {
       : h('div', { class: 'box ok', text: 'All 400 squares are claimed.' }),
     h('div', { class: 'box bad' }, h('b', { text: 'This cannot be undone.' }), ' Locking draws the numbers once for all four boards and closes squares and trivia answers. There is no unlock.'),
     h('button', { class: 'btn danger', type: 'button', text: 'Lock game now', onclick: () => lockSheet(state.view.emptySquares) }),
-    h('div', { class: 'kv', style: 'margin-top:10px;align-items:center' }, h('span', { text: 'Auto-lock at kickoff' }),
-      h('button', { class: 'tg', type: 'button', role: 'switch', 'aria-checked': String(s.autolockEnabled), 'aria-label': 'Auto-lock at kickoff',
+    h('div', { class: 'kv', style: 'margin-top:10px;align-items:center' }, h('span', { text: 'Auto-lock 30 min before kickoff' }),
+      h('button', { class: 'tg', type: 'button', role: 'switch', 'aria-checked': String(s.autolockEnabled), 'aria-label': 'Auto-lock 30 min before kickoff',
         onclick: () => act(() => api(base(), { method: 'PATCH', body: { autolockEnabled: !s.autolockEnabled } })) })),
-    h('div', { class: 'note', style: 'text-align:center', text: s.autolockEnabled ? `Auto-locks at kickoff, ${when(s.kickoffAt)} (${until(s.kickoffAt)})` : 'Auto-lock is off: lock the game yourself before kickoff.' }),
+    h('div', { class: 'note', style: 'text-align:center', text: s.autolockEnabled
+      ? `Auto-locks 30 min before kickoff, ${when(autoLockAt(s.kickoffAt))} (${until(autoLockAt(s.kickoffAt), 'auto-lock time has passed')}), before the anthem and coin toss`
+      : 'Auto-lock is off: lock the game yourself before the anthem and coin toss.' }),
   )
   setStep('lock', { chip: 'Next', chipClass: 'warn', now: v.trivia.questions.length > 0 && v.players.length > 0 })
 }
