@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://postgres@localhost:54329/t} vitest run",
     "typecheck": "tsc --noEmit",
+    "rehearsal": "tsx scripts/rehearsal.ts",
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {

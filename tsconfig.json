@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["netlify", "tests", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["netlify", "tests", "scripts", "vitest.config.ts", "playwright.config.ts"]
 }
