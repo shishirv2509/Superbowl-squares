@@ -23,7 +23,15 @@ async function makeRealPostgresDb(adminUrl: string): Promise<{ db: Db; stop(): P
   return {
     db,
     async stop() {
+      // pool.end() resolves once Terminate is sent, before the server has closed those sessions. A
+      // force drop in that window kills a still-ending client and pg raises an unhandled 57P01
+      // (which made `npm run test:pg` exit 1). So wait for the sessions to go before dropping.
       await db.pool.end().catch(() => {})
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await admin.query(`select count(*)::int as n from pg_stat_activity where datname = $1`, [name])
+        if (rows[0].n === 0) break
+        await new Promise((r) => setTimeout(r, 50))
+      }
       await admin.query(`drop database ${name} with (force)`).catch(() => {})
       await admin.end()
     },
