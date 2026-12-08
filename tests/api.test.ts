@@ -17,7 +17,7 @@ function memStore(): BlobStore & { m: Map<string, { data: ArrayBuffer; metadata:
   }
 }
 
-type Opts = { body?: unknown; raw?: string; cookie?: string; token?: string; contentType?: string | null }
+type Opts = { body?: unknown; raw?: string; cookie?: string; token?: string; contentType?: string | null; ip?: string }
 function client(api: ReturnType<typeof createApi>) {
   return async (method: string, path: string, o: Opts = {}) => {
     const headers: Record<string, string> = {}
@@ -25,7 +25,7 @@ function client(api: ReturnType<typeof createApi>) {
     if (method !== 'GET' && o.contentType !== null) headers['content-type'] = o.contentType ?? 'application/json'
     if (o.cookie) headers.cookie = o.cookie
     if (o.token) headers['x-player-token'] = o.token
-    const res = await api(new Request(`https://x.test${path}`, { method, headers, body }), '10.0.0.1')
+    const res = await api(new Request(`https://x.test${path}`, { method, headers, body }), o.ip ?? '10.0.0.1')
     const text = await res.text()
     let json: any = null
     try { json = JSON.parse(text) } catch { /* not json */ }
@@ -78,10 +78,32 @@ describe('admin auth', () => {
     expect((await call('GET', '/api/admin/seasons', { cookie: 'admin_session=1.bad' })).status).toBe(403)
     expect((await call('POST', `/api/admin/seasons/${id}/players`, { body: { name: 'Eve' } })).status).toBe(403)
   })
-  it('logout clears the cookie', async () => {
-    const r = await call('POST', '/api/admin/logout', { cookie })
-    expect(r.status).toBe(200)
-    expect(r.headers.get('set-cookie')).toMatch(/^admin_session=;.*Max-Age=0/)
+  it('logout clears the cookie, with or without a valid session', async () => {
+    for (const o of [{ cookie }, {}]) {
+      const r = await call('POST', '/api/admin/logout', o)
+      expect(r.status).toBe(200)
+      expect(r.headers.get('set-cookie')).toMatch(/^admin_session=;.*Max-Age=0/)
+    }
+  })
+  it('blocks login from an IP after more than 20 failures in the window, per IP', async () => {
+    const login = (password: string, ip: string) => call('POST', '/api/admin/login', { body: { password }, ip })
+    for (let i = 0; i < 20; i++) expect((await login('wrong', '10.9.9.1')).status).toBe(403)
+    const ok = await login('correct horse', '10.9.9.1') // 20 failures: still under the limit
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('set-cookie')).toMatch(/^admin_session=/)
+    expect((await login('wrong', '10.9.9.1')).status).toBe(403) // 21st failure
+    const blocked = await login('correct horse', '10.9.9.1')
+    expect(blocked.status).toBe(403)
+    expect(blocked.headers.get('set-cookie')).toBeNull()
+    expect((await login('correct horse', '10.9.9.2')).status).toBe(200) // another IP is unaffected
+    // player-token misses live in a separate bucket
+    expect((await call('GET', '/api/player/view', { token: 'f'.repeat(32), ip: '10.9.9.1' })).status).toBe(404)
+  })
+  it('lets the failure window expire', async () => {
+    for (let i = 0; i < 21; i++) await call('POST', '/api/admin/login', { body: { password: 'x' }, ip: '10.9.9.3' })
+    expect((await call('POST', '/api/admin/login', { body: { password: 'correct horse' }, ip: '10.9.9.3' })).status).toBe(403)
+    await (t.db.pool as unknown as { query: (s: string) => Promise<unknown> }).query(`update lookup_failures set at = now() - interval '11 minutes'`)
+    expect((await call('POST', '/api/admin/login', { body: { password: 'correct horse' }, ip: '10.9.9.3' })).status).toBe(200)
   })
 })
 
@@ -227,6 +249,7 @@ describe('request validation', () => {
     expect(r.json).toEqual({ error: 'INTERNAL' })
     expect(r.text).not.toContain('secret_table')
     expect(spy).toHaveBeenCalled()
+    for (const args of spy.mock.calls) for (const a of args) expect(typeof a === 'string' || typeof a === 'undefined').toBe(true)
     spy.mockRestore()
   })
 })

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Pool } from 'pg'
 import { makeTestDb } from './helpers/testdb'
-import { addPlayer, createSeason, reissueToken, setPaid } from '../netlify/lib/seasons'
+import { addPlayer, createSeason, reissueToken, removePlayer, setPaid } from '../netlify/lib/seasons'
 import { claimSquare } from '../netlify/lib/squares'
 import { lockGame } from '../netlify/lib/lock'
 import { drawQuestions, seedPool, setCorrect, voidQuestion } from '../netlify/lib/trivia'
@@ -113,7 +113,7 @@ describe('playerView after the lock', () => {
         expect(q.answers).toHaveLength(2)
       }
       const actions = v.audit!.map((e) => e.action)
-      expect(actions).toEqual(expect.arrayContaining(['lock', 'player.add', 'player.reissue_token', 'trivia.draw']))
+      expect(actions).toEqual(expect.arrayContaining(['lock', 'player.add', 'player.reissue_token']))
       expect(v.audit!.find((e) => e.action === 'player.add')!.subject).toBe('Ann')
       for (const e of v.audit!) expect(Object.keys(e).sort()).toEqual(['action', 'actor', 'at', 'new', 'old', 'subject'])
       const all = strings(v)
@@ -142,6 +142,31 @@ describe('playerView after the lock', () => {
     expect(v.trivia.leaderboard!.find((r) => r.name === 'Ann')).toMatchObject({ winner: true, rank: 1, points: 20 })
     expect(v.trivia.leaderboard!.find((r) => r.name === 'Bob')!.winner).toBe(false)
     expect(v.trivia.prize).toBe(2000)
+  })
+})
+
+describe('player audit log', () => {
+  it('lists only result and membership actions, with no paid flags or decision notes', async () => {
+    const s = await setup()
+    await setPaid(t.db, s.id, s.ann.id, true)
+    const extra = await addPlayer(t.db, s.id, 'Dee')
+    await setPaid(t.db, s.id, extra.id, true)
+    await removePlayer(t.db, s.id, extra.id)
+    await lockGame(t.db, s.id, 'admin')
+    await setManualScore(t.db, s.id, 'Q1', 3, 0)
+    await recordDecision(t.db, s.id, 'Q1', 'secret admin note')
+    const v = await playerView(t.db, s.ann.id)
+    const actions = v.audit!.map((e) => e.action)
+    expect(actions).toEqual(expect.arrayContaining(['player.add', 'player.remove', 'player.reissue_token', 'lock', 'score_manual']))
+    expect(actions).not.toContain('player.paid')
+    expect(actions).not.toContain('payout_decision')
+    expect(actions).not.toContain('season.create')
+    expect(strings(v.audit)).not.toContain('paid')
+    expect(JSON.stringify(v.audit)).not.toContain('secret admin note')
+    expect(v.audit!.find((e) => e.action === 'player.remove')!.old).toEqual({ name: 'Dee' })
+    // the admin still sees the whole log
+    const a = await adminView(t.db, s.id)
+    expect(a.audit.map((e) => e.action)).toEqual(expect.arrayContaining(['player.paid', 'payout_decision', 'season.create']))
   })
 })
 

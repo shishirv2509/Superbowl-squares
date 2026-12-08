@@ -34,6 +34,8 @@ const STATUS: Record<GameErrorCode, number> = {
   LOCKED: 423, TAKEN: 409, CAP: 409, CONFLICT: 409, INVALID: 400, NOT_FOUND: 404, FORBIDDEN: 403,
 }
 const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const MAX_LOGIN_FAILURES = 20
+const LOGIN_WINDOW_MINUTES = 10
 const LOGOUT_COOKIE = 'admin_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -147,12 +149,23 @@ export function createApi(deps: ApiDeps): (req: Request, ip: string) => Promise<
   const cell = (b: Body) => [str(b.quarter, 'quarter') as Quarter, int(b.row, 'row'), int(b.col, 'col')] as const
 
   // ---- admin ----
-  route('POST', '/api/admin/login', async ({ body }) => {
-    const cookie = adminLogin(str(body.password, 'password'), env)
-    if (!cookie) throw new GameError('FORBIDDEN', 'Wrong password')
+  route('POST', '/api/admin/login', async ({ body, ip }) => {
+    const password = str(body.password, 'password')
+    // Failures share lookup_failures with player-token misses but under their own key.
+    const key = `admin-login:${ip}`
+    const misses = async () => Number(((await db.sql`
+      select count(*)::int as n from lookup_failures
+       where ip = ${key} and at > now() - make_interval(mins => ${LOGIN_WINDOW_MINUTES})`) as { n: number }[])[0].n)
+    if ((await misses()) > MAX_LOGIN_FAILURES) throw new GameError('FORBIDDEN', 'Too many attempts')
+    const cookie = adminLogin(password, env)
+    if (!cookie) {
+      await db.sql`insert into lookup_failures (ip) values (${key})`
+      throw new GameError('FORBIDDEN', 'Wrong password')
+    }
     return json(OK, 200, { 'set-cookie': cookie })
   })
-  admin('POST', '/api/admin/logout', async () => json(OK, 200, { 'set-cookie': LOGOUT_COOKIE }))
+  // Clearing the cookie needs no session: it can only log the caller out.
+  route('POST', '/api/admin/logout', async () => json(OK, 200, { 'set-cookie': LOGOUT_COOKIE }))
   admin('GET', '/api/admin/seasons', async () => listSeasons(db))
   admin('POST', '/api/admin/seasons', async ({ body }) => createSeason(db, seasonFields(body, false)))
   admin('POST', '/api/admin/seasons/:id/copy', async (c) => copySeason(db, sid(c), str(c.body.name, 'name')))
@@ -273,7 +286,9 @@ export function createApi(deps: ApiDeps): (req: Request, ip: string) => Promise<
       return out instanceof Response ? out : json(out)
     } catch (err) {
       if (err instanceof GameError) return json({ error: err.code, message: err.message }, STATUS[err.code] ?? 500)
-      console.error('api: unhandled error', err)
+      // Message and code only: a raw pg error object can carry query text and parameters.
+      const e = err as { message?: unknown; code?: unknown }
+      console.error('api: unhandled error', String(e?.message ?? err), e?.code === undefined ? undefined : String(e.code))
       return json({ error: 'INTERNAL' }, 500)
     }
   }
@@ -290,5 +305,6 @@ export default async function handler(req: Request, ctx: Context): Promise<Respo
     blobs: getStore('logos'),
     feed: espnFeed(),
   })
-  return api(req, ctx.ip || 'unknown')
+  // ctx.ip is normally set; the platform header avoids lumping every unknown caller into one bucket.
+  return api(req, ctx.ip || req.headers.get('x-nf-client-connection-ip') || 'unknown')
 }

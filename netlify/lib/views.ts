@@ -94,6 +94,22 @@ async function snapshot<T>(db: Db, fn: (query: Q, sdb: Db) => Promise<T>): Promi
   }
 }
 
+/**
+ * Spec §14: players see admin actions that affect results or membership. Paid flags and payout
+ * decisions are admin-only, so they are left out, and `paid` is stripped from what remains.
+ */
+const PLAYER_AUDIT_ACTIONS = new Set([
+  'score_manual', 'score_corrected', 'trivia.correct', 'trivia.void', 'lock',
+  'player.add', 'player.remove', 'player.reissue_token',
+])
+function withoutPaid(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutPaid)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'paid').map(([k, x]) => [k, withoutPaid(x)]))
+  return v
+}
+const playerAudit = (log: AuditView[]): AuditView[] =>
+  log.filter((e) => PLAYER_AUDIT_ACTIONS.has(e.action)).map((e) => ({ ...e, old: withoutPaid(e.old), new: withoutPaid(e.new) }))
+
 /** Defence in depth: never let anything shaped like a player token through in audit values. */
 function redact(v: unknown): unknown {
   if (typeof v === 'string') return TOKEN_LIKE.test(v) ? '[redacted]' : v
@@ -201,7 +217,7 @@ export async function playerView(db: Db, playerId: number): Promise<PlayerView> 
       scores: byQuarter((q) => { const r = c.scoreOf(q); return r ? { a: r.team_a, b: r.team_b } : null }),
       payouts: c.payouts,
     }
-    if (c.locked) view.audit = await c.audit()
+    if (c.locked) view.audit = playerAudit(await c.audit())
     return view
   })
 }
