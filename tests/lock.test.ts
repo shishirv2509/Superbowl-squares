@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Pool } from 'pg'
 import { makeTestDb } from './helpers/testdb'
 import { GameError } from '../netlify/lib/errors'
 import { addPlayer, createSeason } from '../netlify/lib/seasons'
 import { claimSquare } from '../netlify/lib/squares'
-import { autoLockDue, emptySquares, lockGame, runAutoLock } from '../netlify/lib/lock'
+import { AUTO_LOCK_LEAD_MINUTES, autoLockDue, emptySquares, lockGame, runAutoLock } from '../netlify/lib/lock'
 
 let t: Awaited<ReturnType<typeof makeTestDb>>
 const pool = () => t.db.pool as unknown as Pool
@@ -159,7 +159,7 @@ describe('auto-lock', () => {
 
   it('picks only enabled, due, unlocked seasons', async () => {
     const due = await season(new Date('2027-02-14T23:00:00Z'))
-    const future = await season(new Date('2027-02-15T00:00:00Z'))
+    const future = await season(new Date('2027-02-15T00:30:00Z')) // more than the 30-minute lead away
     const off = await season(new Date('2027-02-14T23:00:00Z'), false)
     const locked = await season(new Date('2027-02-14T23:00:00Z'))
     await lockGame(t.db, locked, 'admin')
@@ -184,10 +184,42 @@ describe('auto-lock', () => {
     expect((await pool().query(`select actor from audit_log where season_id = $1 and action = 'lock'`, [id])).rows[0].actor).toBe('system')
   })
 
+  it(`fires ${AUTO_LOCK_LEAD_MINUTES} minutes before kickoff, not at kickoff (final review C3)`, async () => {
+    expect(AUTO_LOCK_LEAD_MINUTES).toBe(30)
+    const atLead = await season(new Date('2027-02-15T00:00:00Z')) // kickoff - 30 min == now
+    const justAfter = await season(new Date('2027-02-15T00:00:01Z')) // 30 min + 1 s away: not yet
+    const ids = await autoLockDue(t.db, now)
+    expect(ids).toContain(atLead)
+    expect(ids).not.toContain(justAfter)
+    expect(await autoLockDue(t.db, new Date('2027-02-14T23:30:01Z'))).toContain(justAfter)
+  })
+
+  it('keeps locking the other seasons when one lock fails (final review I4)', async () => {
+    const bad = await season(new Date('2027-02-14T23:00:00Z'))
+    const good = await season(new Date('2027-02-14T23:00:00Z')) // higher id: locked after the failing one
+    await pool().query(`create function fail_lock() returns trigger language plpgsql as $$
+      begin raise exception 'boom'; end $$`)
+    await pool().query(`create trigger fail_lock before update of locked_at on seasons
+      for each row when (new.id = ${bad}) execute function fail_lock()`)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await runAutoLock(t.db, now)
+      expect(log).toHaveBeenCalledWith(`auto-lock: season ${bad} failed`, expect.stringContaining('boom'))
+    } finally {
+      log.mockRestore()
+      await pool().query(`drop trigger fail_lock on seasons`)
+      await pool().query(`drop function fail_lock()`)
+    }
+    expect(await lockedAt(bad)).toBeNull()
+    expect(await lockedAt(good)).not.toBeNull()
+    await runAutoLock(t.db, now)
+    expect(await lockedAt(bad)).not.toBeNull()
+  })
+
   it('reads kickoff from the database on every call', async () => {
-    const id = await season(new Date('2027-02-15T00:00:00Z'))
+    const id = await season(new Date('2027-02-15T00:31:00Z'))
     expect(await autoLockDue(t.db, now)).not.toContain(id)
-    await pool().query(`update seasons set kickoff_at = $2 where id = $1`, [id, '2027-02-14T23:29:00Z'])
+    await pool().query(`update seasons set kickoff_at = $2 where id = $1`, [id, '2027-02-14T23:59:00Z'])
     expect(await autoLockDue(t.db, now)).toContain(id)
     await pool().query(`update seasons set autolock_enabled = false where id = $1`, [id])
     expect(await autoLockDue(t.db, now)).not.toContain(id)

@@ -103,6 +103,15 @@ describe('runTick', () => {
     expect(rows[0].locked_at).not.toBeNull()
   })
 
+  it('auto-locks 30 minutes before kickoff, not earlier (final review C3)', async () => {
+    const due = await season('LDA', 'LDB', min(30), true)
+    const early = await season('LEA', 'LEB', min(31), true)
+    await runTick(t.db, NOW, feedOf(async () => null))
+    const locked = async (id: number) => (await pool().query(`select locked_at from seasons where id = $1`, [id])).rows[0].locked_at
+    expect(await locked(due)).not.toBeNull()
+    expect(await locked(early)).toBeNull()
+  })
+
   it('two simultaneous ticks leave one set of rows and no spurious audit entries', async () => {
     const id = await season('CNA', 'CNB', min(-5))
     const feed = feedOf(async (a) => (a === 'CNA' ? final : null))

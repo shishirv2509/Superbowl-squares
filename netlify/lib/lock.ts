@@ -37,11 +37,28 @@ export async function lockGame(
   })
 }
 
+/**
+ * Auto-lock fires this many minutes BEFORE kickoff: some trivia questions (coin toss, anthem length)
+ * settle before the game starts, so answers must be frozen by then.
+ */
+export const AUTO_LOCK_LEAD_MINUTES = 30
+
 export async function autoLockDue(db: Db, now: Date): Promise<number[]> {
-  const rows = await read(db, `select id from seasons where autolock_enabled and locked_at is null and kickoff_at <= $1 order by id`, [now])
+  const rows = await read(db,
+    `select id from seasons
+      where autolock_enabled and locked_at is null and kickoff_at - make_interval(mins => $2) <= $1
+      order by id`, [now, AUTO_LOCK_LEAD_MINUTES])
   return (rows as { id: string | number }[]).map((r) => Number(r.id))
 }
 
+/** Locks every due season; one failing season is logged and does not stop the others. */
 export async function runAutoLock(db: Db, now: Date): Promise<void> {
-  for (const id of await autoLockDue(db, now)) await lockGame(db, id, 'system')
+  for (const id of await autoLockDue(db, now)) {
+    try {
+      await lockGame(db, id, 'system')
+    } catch (err) {
+      const e = err as { message?: unknown }
+      console.error(`auto-lock: season ${id} failed`, String(e?.message ?? err))
+    }
+  }
 }
