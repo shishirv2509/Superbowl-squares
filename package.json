@@ -9,7 +9,8 @@
   "scripts": {
     "test": "vitest run",
     "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://postgres@localhost:54329/t} vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",
@@ -18,8 +19,10 @@
   },
   "devDependencies": {
     "@netlify/database-dev": "^1.0.2",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
