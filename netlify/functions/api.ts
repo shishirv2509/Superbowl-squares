@@ -101,6 +101,7 @@ function seasonFields(body: Body, partial: boolean): SeasonPatch {
     }
     out[k] = (parse as (v: unknown) => unknown)(body[k])
   }
+  if (out.teamA && out.teamB && (out.teamA as Team).key === (out.teamB as Team).key) invalid('teamA and teamB must be different teams')
   return out as SeasonPatch
 }
 
@@ -271,7 +272,9 @@ export function createApi(deps: ApiDeps): (req: Request, ip: string) => Promise<
 
   return async (req: Request, ip: string): Promise<Response> => {
     try {
-      // Reached either directly (config.path) or through the netlify.toml rewrite to the function URL.
+      // Routed by the request URL's pathname. On Netlify the function is mounted at config.path
+      // ('/api/*', no netlify.toml rewrite), so req.url is the public '/api/...' URL. A
+      // '/.netlify/functions/api/...' pathname is still mapped to '/api/...' in case it is ever reached that way.
       const path = new URL(req.url).pathname.replace(/^\/\.netlify\/functions\/api(?=\/|$)/, '/api')
       const method = req.method.toUpperCase()
       const hit = matchRoute(routes, method, path)

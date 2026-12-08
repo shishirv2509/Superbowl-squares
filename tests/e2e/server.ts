@@ -1,5 +1,7 @@
 // E2E test harness ONLY (never deployed): serves public/ with the netlify.toml rewrites
-// (/p/* -> player.html, /admin -> admin.html, /api/* -> the API function) over the in-memory test database,
+// (/p/* -> player.html, /admin -> admin.html) and the netlify.toml [[headers]] (CSP etc., so violations
+// surface in the browser), mounts the API function at /api/* (as its config.path does on Netlify)
+// over the in-memory test database,
 // plus /__test/* hooks so specs can seed a fresh season and act as the admin or another player.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -12,7 +14,12 @@ import { makeTestDb } from '../helpers/testdb'
 
 const PORT = Number(process.env.E2E_PORT ?? 8788)
 const root = fileURLToPath(new URL('../../public', import.meta.url))
-const env = { ADMIN_PASSWORD: 'e2e-admin', SESSION_SECRET: 'e'.repeat(32) }
+const env = { ADMIN_PASSWORD: 'e2e-admin-password', SESSION_SECRET: 'e'.repeat(32) }
+// The site-wide headers from netlify.toml ([[headers]] for = "/*"), applied to every static file.
+const SITE_HEADERS: Record<string, string> = Object.fromEntries(
+  [...readFileSync(fileURLToPath(new URL('../../netlify.toml', import.meta.url)), 'utf8')
+    .split('[headers.values]')[1]?.matchAll(/^\s*([A-Za-z-]+)\s*=\s*"([^"]*)"\s*$/gm) ?? []].map((m) => [m[1], m[2]]))
+if (!SITE_HEADERS['Content-Security-Policy']) throw new Error('netlify.toml has no Content-Security-Policy header')
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
@@ -111,7 +118,7 @@ async function serveFile(res: ServerResponse, rel: string) {
   if (!file.startsWith(root)) return send(res, 404, 'Not found')
   try {
     const data = await readFile(file)
-    send(res, 200, data, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
+    send(res, 200, data, { ...SITE_HEADERS, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
   } catch {
     send(res, 404, 'Not found', { 'content-type': 'text/plain' })
   }

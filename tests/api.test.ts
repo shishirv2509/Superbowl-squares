@@ -229,6 +229,28 @@ describe('request validation', () => {
     expect((await call('POST', `/api/admin/seasons/${id}/players`, { cookie, raw: '["Zed"]' })).status).toBe(400)
     expect((await call('POST', '/api/admin/login', { raw: 'not json' })).status).toBe(400)
   })
+  it('refuses team changes after questions are drawn with 409; colour-only updates still work (final review C2)', async () => {
+    const id = await newSeason()
+    expect((await call('POST', `/api/admin/seasons/${id}/questions/seed`, { cookie, body: { year: 2027 } })).status).toBe(200)
+    expect((await call('POST', `/api/admin/seasons/${id}/questions/draw`, { cookie })).status).toBe(200)
+    const b = seasonBody()
+    const swap = await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: b.teamB, teamB: b.teamA } })
+    expect(swap.status).toBe(409)
+    expect(swap.json).toEqual({ error: 'CONFLICT', message: "Teams can't change after questions are drawn — redraw questions first" })
+    const recolor = await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: { ...b.teamA, color: '#111111' }, teamB: b.teamB } })
+    expect(recolor.status).toBe(200)
+    expect((await call('GET', `/api/admin/seasons/${id}`, { cookie })).json.season.teams.A.color).toBe('#111111')
+  })
+
+  it('routes by the request pathname: /api/... (config.path) and /.netlify/functions/api/... (final review I1)', async () => {
+    const a = await call('GET', '/api/player/view', { token: 'nope' })
+    expect(a.status).toBe(404)
+    expect(a.json).toEqual({ error: 'NOT_FOUND', message: 'Not on the list' })
+    const b = await call('GET', '/.netlify/functions/api/player/view', { token: 'nope' })
+    expect(b.json).toEqual({ error: 'NOT_FOUND', message: 'Not on the list' })
+    expect((await call('GET', '/api/nope')).json).toEqual({ error: 'NOT_FOUND', message: 'No such route' })
+  })
+
   it('rejects non-numeric ids with 400 and bad season input with 400', async () => {
     expect((await call('GET', '/api/admin/seasons/abc', { cookie })).status).toBe(400)
     expect((await call('GET', '/api/admin/seasons/0', { cookie })).status).toBe(400)
@@ -239,6 +261,12 @@ describe('request validation', () => {
     expect((await call('POST', '/api/admin/seasons', { cookie, body: { ...seasonBody(), payoutCents: null } })).status).toBe(400)
     expect((await call('POST', '/api/admin/seasons', { cookie, body: { ...seasonBody(), teamA: { name: 'x' } } })).status).toBe(400)
     expect((await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { bogus: 1 } })).status).toBe(400)
+    // final review M6: the same team on both sides is refused, on create and on update
+    const same = await call('POST', '/api/admin/seasons', { cookie, body: { ...seasonBody(), teamB: team('SEA', 'Seahawks') } })
+    expect(same.status).toBe(400)
+    expect(same.json.error).toBe('INVALID')
+    expect((await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: team('NE', 'Patriots'), teamB: team('NE', 'Patriots') } })).status).toBe(400)
+    expect((await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: team('NE', 'Patriots') } })).status).toBe(400)
     expect((await call('GET', '/api/nothing-here')).status).toBe(404)
   })
   it('hides internals in 500 responses', async () => {

@@ -14,7 +14,13 @@
   to = "/admin.html"
   status = 200
 
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
-  status = 200
+# No /api/* redirect: netlify/functions/api.ts claims /api/* itself through `config.path`.
+# (A function with a custom path is served only at that path, so a rewrite to
+# /.netlify/functions/api would conflict.)
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
