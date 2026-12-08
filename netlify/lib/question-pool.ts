@@ -25,7 +25,6 @@ export const STARTER_POOL: PoolQuestion[] = [
   teamQ('Who wins the game?', 'WINNER'),
   teamQ('Who leads at halftime?', 'HALFTIME_LEADER'),
   ou('Total combined points (final score)', 47.5, 'TOTAL_OU'),
-  ou('Total combined points (final score)', 51.5, 'TOTAL_OU'),
   {
     kind: 'mc', prompt: 'Winning margin', autoKey: 'MARGIN_BAND',
     options: [
@@ -33,14 +32,6 @@ export const STARTER_POOL: PoolQuestion[] = [
       { key: 'm2', label: '7-13 points', min: 7, max: 13 },
       { key: 'm3', label: '14-20 points', min: 14, max: 20 },
       { key: 'm4', label: '21+ points', min: 21, max: null },
-    ],
-  },
-  {
-    kind: 'mc', prompt: 'Final margin of victory', autoKey: 'MARGIN_BAND',
-    options: [
-      { key: 'm1', label: 'One score (1-8)', min: 1, max: 8 },
-      { key: 'm2', label: '9-16 points', min: 9, max: 16 },
-      { key: 'm3', label: '17+ points', min: 17, max: null },
     ],
   },
   // Game flow (manual)

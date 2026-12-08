@@ -72,10 +72,16 @@ describe('suggestAnswer', () => {
 
 describe('STARTER_POOL', () => {
   it('has about 40 questions and every over/under line ends in .5', () => {
-    expect(STARTER_POOL.length).toBeGreaterThanOrEqual(35)
+    expect(STARTER_POOL.length).toBeGreaterThanOrEqual(40) // spec: a starter pool of about 40
     const ou = STARTER_POOL.filter((q) => q.kind === 'ou')
     expect(ou.length).toBeGreaterThan(3)
     for (const q of ou) expect((q.line as number) % 1).toBe(0.5)
+  })
+  it('has no duplicate prompts, and one question per auto-suggested kind (final review M7)', () => {
+    const prompts = STARTER_POOL.map((q) => q.prompt.trim().toLowerCase())
+    expect(new Set(prompts).size).toBe(prompts.length)
+    expect(STARTER_POOL.filter((q) => q.autoKey === 'TOTAL_OU')).toHaveLength(1)
+    expect(STARTER_POOL.filter((q) => q.autoKey === 'MARGIN_BAND')).toHaveLength(1)
   })
   it('has enough scored questions and num tie-break candidates', () => {
     expect(STARTER_POOL.filter((q) => q.kind !== 'num').length).toBeGreaterThanOrEqual(25)
