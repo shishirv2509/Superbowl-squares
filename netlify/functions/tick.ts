@@ -1,0 +1,58 @@
+import { getDatabase } from '@netlify/database'
+import type { Config } from '@netlify/functions'
+import type { PoolClient } from 'pg'
+import { runAutoLock } from '../lib/lock'
+import { recordFeedScores } from '../lib/scores'
+import { espnFeed } from '../lib/scorefeed/espn'
+import type { ScoreFeed } from '../lib/scorefeed/types'
+import type { Db } from '../lib/tx'
+
+export const config: Config = { schedule: '* * * * *' }
+
+const POLL_LEAD_MS = 15 * 60_000
+
+type SeasonRow = { id: string | number; team_a: { key: string }; team_b: { key: string } }
+
+async function pollableSeasons(db: Db, now: Date): Promise<SeasonRow[]> {
+  const client = (await db.pool.connect()) as unknown as PoolClient
+  try {
+    const { rows } = await client.query(
+      `select id, team_a, team_b from seasons s
+        where kickoff_at <= $1
+          and not exists (select 1 from scores where season_id = s.id and quarter = 'FINAL')
+        order by id`,
+      [new Date(now.getTime() + POLL_LEAD_MS)])
+    return rows
+  } finally {
+    client.release()
+  }
+}
+
+/** One scheduled run: auto-lock, then pull scores for every season that has started (or is about to) and is not finished. */
+export async function runTick(db: Db, now: Date, feed: ScoreFeed): Promise<void> {
+  try {
+    await runAutoLock(db, now)
+  } catch (err) {
+    console.error('tick: auto-lock failed', err)
+  }
+
+  let seasons: SeasonRow[]
+  try {
+    seasons = await pollableSeasons(db, now)
+  } catch (err) {
+    console.error('tick: could not list seasons', err)
+    return
+  }
+  for (const s of seasons) {
+    try {
+      const snap = await feed.getSnapshot(s.team_a.key, s.team_b.key)
+      if (snap) await recordFeedScores(db, Number(s.id), snap)
+    } catch (err) {
+      console.error(`tick: season ${s.id} failed`, err)
+    }
+  }
+}
+
+export default async function handler(): Promise<void> {
+  await runTick(getDatabase(), new Date(), espnFeed())
+}

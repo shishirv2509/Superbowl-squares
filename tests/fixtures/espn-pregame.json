@@ -1,0 +1,38 @@
+{
+  "_note": "HAND-DERIVED from the real KC @ LAR shape: STATUS_SCHEDULED, no linescores, period 0.",
+  "events": [
+    {
+      "shortName": "KC @ LAR",
+      "status": {
+        "period": 0,
+        "displayClock": "0:00",
+        "type": {
+          "name": "STATUS_SCHEDULED",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "0",
+              "linescores": [],
+              "team": {
+                "abbreviation": "LAR"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "0",
+              "linescores": [],
+              "team": {
+                "abbreviation": "KC"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
