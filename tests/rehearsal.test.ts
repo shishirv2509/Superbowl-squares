@@ -27,8 +27,8 @@ vi.mock('../netlify/lib/rules/board', async (orig) => ({
 //   cumulative after Q2  9-7   -> digits (9, 7)
 //   cumulative after Q3  9-10  -> digits (9, 0)
 //   final               17-10  -> digits (7, 0)
-// tests/fixtures/espn-overtime.json adds a 5th period (KC 0 / LAR 3): FINAL is 17-20 (overtime counts
-// toward the final), digits (7, 0); Q1-Q3 are unchanged.
+// tests/fixtures/espn-overtime.json has LAR 0/7/3/7/3 (KC 0/9/0/8/0): regulation LAR 17 + overtime 3 = 20, so FINAL is 17-20 (overtime counts
+// toward the final), digits (7, 0). Q4 also differs from the final fixture (LAR 7 vs 0); cumulative Q1-Q3 are unchanged.
 //
 // The winning square is (row, col) = (position of KC's digit in the row numbers,
 //                                      position of LAR's digit in the column numbers).
@@ -58,7 +58,7 @@ const claims = (finalCell: [number, number]): Claim[] => [
 describe('rehearsal: final fixture', () => {
   it('replays the game and reports the hand-derived winners, payouts and flags', async () => {
     drawn.queue = []
-    const r = await runRehearsal({ fixture: 'final', claims: claims([0, 3]) })
+    const r = await runRehearsal({ fixture: 'final', draws: null, claims: claims([0, 3]) })
 
     expect(r.numbers.Q1).toEqual({ rows: drawn.perms[0], cols: drawn.perms[1] })
     expect(r.numbers.FINAL).toEqual({ rows: drawn.perms[6], cols: drawn.perms[7] })
@@ -88,7 +88,7 @@ describe('rehearsal: final fixture', () => {
 describe('rehearsal: overtime fixture', () => {
   it('counts overtime in the final score and flags an unclaimed FINAL for an admin decision', async () => {
     drawn.queue = []
-    const r = await runRehearsal({ fixture: 'overtime', claims: claims([0, 4]) })
+    const r = await runRehearsal({ fixture: 'overtime', draws: null, claims: claims([0, 4]) })
 
     expect(r.scores.Q3).toMatchObject({ a: 9, b: 10 })
     expect(r.scores.FINAL).toMatchObject({ a: 17, b: 20 }) // 10 regulation points + 3 overtime for LAR

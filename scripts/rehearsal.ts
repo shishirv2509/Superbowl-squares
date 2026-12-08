@@ -1,7 +1,10 @@
 // End-to-end rehearsal of one game, run against the in-memory test database with the REAL service
 // functions and a fake score feed that replays a recorded ESPN fixture quarter by quarter.
 //
-//   npx tsx scripts/rehearsal.ts [final|overtime]
+//   npx tsx scripts/rehearsal.ts [final|overtime] [--random]
+//
+// By default the drawn numbers are pinned (and claims chosen to hit them) so the output is identical every run;
+// --random keeps the real random draw.
 //
 // Nothing here touches a real database or the network. `runRehearsal()` returns structured results
 // (tests/rehearsal.test.ts asserts on them); the CLI wrapper at the bottom only prints them.
@@ -28,6 +31,11 @@ export type Flag = {
 export type RehearsalOptions = {
   /** Which recorded fixture to replay (tests/fixtures/espn-<fixture>.json). Default 'final'. */
   fixture?: string
+  /**
+   * Row/column numbers to pin after lockGame has run (scripts/test only; the production lock code is untouched).
+   * Default: PINNED_DRAWS, so every run prints the same output. Pass null to keep the real random draw.
+   */
+  draws?: Record<Quarter, { rows: number[]; cols: number[] }> | null
   /** Squares to claim (row/col are positions on the board, 0-9). Default: a simple spread for every player. */
   claims?: Claim[]
   /** Players who have NOT paid. Default ['Bob']. */
@@ -54,6 +62,22 @@ const PAYOUTS = { Q1: 10000, Q2: 20000, Q3: 10000, FINAL: 40000, TRIVIA: 20000 }
 const KICKOFF = new Date('2027-02-14T23:30:00Z')
 const NAMES = ['Ann', 'Bob', 'Cy', 'Di']
 
+/** Fixed numbers for the deterministic CLI/runbook run. Winning squares with these (fixture 'final'): Q1 (1,2), Q2 (1,2), Q3 (2,4), FINAL (0,3). */
+export const PINNED_DRAWS: Record<Quarter, { rows: number[]; cols: number[] }> = {
+  Q1: { rows: [4, 0, 7, 2, 9, 1, 8, 3, 6, 5], cols: [6, 2, 0, 9, 4, 1, 7, 3, 8, 5] },
+  Q2: { rows: [1, 9, 3, 5, 7, 0, 2, 8, 4, 6], cols: [8, 5, 7, 1, 0, 3, 9, 2, 6, 4] },
+  Q3: { rows: [2, 6, 9, 0, 3, 8, 5, 1, 7, 4], cols: [9, 4, 1, 6, 0, 5, 3, 7, 2, 8] },
+  FINAL: { rows: [7, 3, 0, 8, 1, 4, 9, 6, 2, 5], cols: [5, 8, 2, 0, 7, 9, 4, 1, 6, 3] },
+}
+/** Claims that hit the pinned winners: Ann Q1, nobody Q2 (Di holds the neighbour), Bob Q3, Cy FINAL. */
+export const PINNED_CLAIMS: Claim[] = [
+  { player: 'Ann', quarter: 'Q1', row: 1, col: 2 },
+  { player: 'Di', quarter: 'Q2', row: 1, col: 3 },
+  { player: 'Bob', quarter: 'Q3', row: 2, col: 4 },
+  { player: 'Cy', quarter: 'FINAL', row: 0, col: 3 },
+  { player: 'Di', quarter: 'Q1', row: 9, col: 9 },
+]
+
 export const defaultClaims = (): Claim[] =>
   QUARTERS.flatMap((quarter) => NAMES.flatMap((player, i) => [0, 1, 2].map((col) => ({ player, quarter, row: i, col }))))
 
@@ -74,6 +98,7 @@ function fixtureSnapshots(fixture: string): { label: string; snap: FeedSnapshot 
 
 export async function runRehearsal(opts: RehearsalOptions = {}): Promise<RehearsalResult> {
   const fixture = opts.fixture ?? 'final'
+  const draws = opts.draws === undefined ? PINNED_DRAWS : opts.draws
   const unpaid = new Set(opts.unpaid ?? ['Bob'])
   const t = await makeTestDb()
   try {
@@ -107,12 +132,19 @@ export async function runRehearsal(opts: RehearsalOptions = {}): Promise<Rehears
     }
 
     // Squares, then lock (draws the numbers).
-    for (const c of opts.claims ?? defaultClaims()) {
+    for (const c of opts.claims ?? (draws ? PINNED_CLAIMS : defaultClaims())) {
       const id = ids.get(c.player)
       if (id === undefined) throw new Error(`unknown player ${c.player}`)
       await claimSquare(db, id, c.quarter, c.row, c.col)
     }
     await lockGame(db, seasonId, 'admin')
+    if (draws) {
+      // Rehearsal only: replace the random numbers before any score exists so output is reproducible.
+      for (const q of QUARTERS) {
+        await pool.query(`update boards set row_numbers = $3, col_numbers = $4 where season_id = $1 and quarter = $2`,
+          [seasonId, q, draws[q].rows, draws[q].cols])
+      }
+    }
     const numbers = {} as RehearsalResult['numbers']
     const { rows: boards } = await pool.query(`select quarter, row_numbers, col_numbers from boards where season_id = $1`, [seasonId])
     for (const b of boards) numbers[b.quarter as Quarter] = { rows: b.row_numbers, cols: b.col_numbers }
@@ -205,7 +237,10 @@ function print(r: RehearsalResult): void {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runRehearsal({ fixture: process.argv[2] }).then(
+  const args = process.argv.slice(2)
+  const random = args.includes('--random')
+  const fixture = args.find((a) => !a.startsWith('--'))
+  runRehearsal({ fixture, draws: random ? null : undefined }).then(
     (r) => { print(r); process.exit(0) },
     (e) => { console.error(e); process.exit(1) },
   )

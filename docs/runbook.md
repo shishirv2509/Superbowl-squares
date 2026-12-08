@@ -19,6 +19,8 @@ openssl rand -base64 32     # use as SESSION_SECRET
 
 ## First deploy (owner runs this)
 
+> Not yet verified end to end: the `netlify database init/status` commands, the 401-on-first-deploy advice and the dashboard wording in this runbook come from Netlify's documentation and the project brief. No deploy was run while writing it. Confirm them on the first real deploy and correct this file where reality differs.
+
 Prerequisites: Node 20.12.2 or newer, a Netlify account on a plan that includes Netlify Database (credit-based plans), and the Netlify CLI 26.0.0 or newer.
 
 ```bash
@@ -84,7 +86,25 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
    - Database: the site shows a Netlify Database with the tables from the migration.
    - Blobs: a `logos` store appears after the first logo upload.
 5. One end-to-end pass: in `/admin` create a throwaway season with kickoff a few minutes ahead and auto-lock on, add a player, open the player link on a phone, claim a square, wait for auto-lock (the board numbers appear). Then delete nothing: just do not reuse that season for the real game, or create the real season fresh.
-6. Optionally run the same flow locally first with `npm run rehearsal`.
+6. Optionally run the local rehearsal (`npm run rehearsal`; it uses pinned numbers and claims, so the output is identical every run, and `npm run rehearsal -- --random` uses the real random draw instead). Expected output:
+   ```
+   Quarter results
+     Q1    KC 0 - LAR 0     Ann wins $100.00
+     Q2    KC 9 - LAR 7     no winner; prize rolls forward
+     Q3    KC 9 - LAR 10    Bob wins $300.00 (includes $200.00 rolled in)
+     FINAL KC 17 - LAR 10   Cy wins $400.00
+
+   Trivia ranking
+     1. Ann  20 pts  <- winner
+     2. Cy   20 pts
+     3. Bob  18 pts
+     4. Di   10 pts
+
+   Flagged for the admin
+     [rolled_over] Q2: nobody holds the winning square; $200.00 rolls into the next quarter
+     [unpaid_winner] Q3: Bob won $300.00 but has not paid the buy-in
+   ```
+   `npm run rehearsal -- overtime` prints the same winners and flags, except FINAL reads `KC 17 - LAR 20` (overtime is included in the final score; the last digits are unchanged). Pinned mode overwrites the numbers drawn at lock with fixed ones inside the rehearsal only; the production lock code is unchanged.
 
 ## Yearly setup
 

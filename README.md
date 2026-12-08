@@ -40,7 +40,7 @@ npm test            # vitest run, using an in-memory Postgres (@netlify/database
 npm run test:pg     # same tests against a real Postgres (TEST_DATABASE_URL, default postgres://postgres@localhost:54329/t)
 npm run test:e2e    # Playwright browser tests (tests/e2e) against a local harness server
 npm run typecheck   # tsc --noEmit
-npm run rehearsal   # replay a recorded game end to end; `npm run rehearsal -- overtime` for the overtime fixture
+npm run rehearsal   # replay a recorded game end to end with pinned numbers (deterministic); `-- overtime` for the overtime fixture, `-- --random` for a real random draw
 ```
 
 `test:pg` is where the real row-lock and concurrency behaviour is exercised; the in-memory database serialises connections. The rehearsal (`scripts/rehearsal.ts`) seeds four players, claims squares, answers trivia, locks, replays a recorded ESPN fixture quarter by quarter through the real tick, and prints each winner, the trivia ranking and everything flagged for the admin.
