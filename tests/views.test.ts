@@ -209,6 +209,40 @@ describe('adminView', () => {
     expect(v.decisions).toEqual([{ id: expect.any(Number), quarter: 'Q1', note: 'Bob pays later', at: expect.any(String) }])
   })
 
+  it('a decision stops counting once the quarter score changes after it (final review M2)', async () => {
+    const s = await setup()
+    await lockGame(t.db, s.id, 'admin')
+    const b = (await pool().query(`select row_numbers, col_numbers from boards where season_id = $1 and quarter = 'Q1'`, [s.id])).rows[0]
+    await setManualScore(t.db, s.id, 'Q1', b.row_numbers[0], b.col_numbers[1]) // Bob (unpaid)
+    await recordDecision(t.db, s.id, 'Q1', 'Bob pays later')
+    expect((await adminView(t.db, s.id)).results[0]).toMatchObject({ decided: true, needsAdminDecision: false })
+    // Corrected score, same unpaid winner: the earlier decision no longer counts.
+    await setManualScore(t.db, s.id, 'Q1', b.row_numbers[0] + 10, b.col_numbers[1])
+    expect((await adminView(t.db, s.id)).results[0]).toMatchObject({ winnerName: 'Bob', decided: false, needsAdminDecision: true })
+    await recordDecision(t.db, s.id, 'Q1', 'Still pays later')
+    expect((await adminView(t.db, s.id)).results[0]).toMatchObject({ decided: true, needsAdminDecision: false })
+  })
+
+  it('admin sees a later quarter waiting for an earlier one; players just see it pending (final review C1)', async () => {
+    const s = await setup()
+    await lockGame(t.db, s.id, 'admin')
+    await setManualScore(t.db, s.id, 'Q2', 10, 7)
+    const v = await adminView(t.db, s.id)
+    expect(v.results[1]).toMatchObject({ quarter: 'Q2', complete: false, waitingFor: 'Q1', amount: 2000, rolledIn: 0 })
+    const pv = await playerView(t.db, s.ann.id)
+    expect(pv.results[1]).toEqual({ quarter: 'Q2', complete: false, winnerName: null, amount: 2000, rolledIn: 0 })
+  })
+
+  it('players never see trivia results before the lock; the admin does (final review M1)', async () => {
+    const s = await setup()
+    await setCorrect(t.db, s.id, Number(s.qs[0].id), answerFor(s.qs[0], 0))
+    const pv = await playerView(t.db, s.ann.id)
+    expect(pv.trivia.questions[0]).not.toHaveProperty('correct')
+    expect((await adminView(t.db, s.id)).trivia.questions[0].correct).toBe(answerFor(s.qs[0], 0))
+    await lockGame(t.db, s.id, 'admin')
+    expect((await playerView(t.db, s.ann.id)).trivia.questions[0].correct).toBe(answerFor(s.qs[0], 0))
+  })
+
   it('flags an unpaid trivia winner until a TRIVIA decision is recorded; players never see it', async () => {
     const s = await setup()
     await lockGame(t.db, s.id, 'admin')

@@ -58,7 +58,7 @@ export type AdminView = {
   }
   pool: { id: number; kind: string; prompt: string; options: unknown[] | null; line: number | null }[]
   unresolvedQuestions: { id: number; position: number; prompt: string }[]
-  results: (PlayerResult & { winnerPlayerId: number | null; unpaidWinner: boolean; needsAdminDecision: boolean; decided: boolean })[]
+  results: (PlayerResult & { waitingFor: Quarter | null; winnerPlayerId: number | null; unpaidWinner: boolean; needsAdminDecision: boolean; decided: boolean })[]
   scores: ByQuarter<(Score & { source: string }) | null>
   payouts: Payouts
   emptySquares: ByQuarter<number>
@@ -153,7 +153,9 @@ async function common(query: Q, sdb: Db, seasonId: number) {
   const board = locked
     ? (await leaderboard(sdb, seasonId)).map((r) => ({ id: r.id, name: r.name, points: r.points, rank: r.rank, winner: triviaComplete && r.winner }))
     : null
-  const question = (q: Record<string, any>): Question => {
+  // Players only see results after the lock (some questions settle before kickoff, e.g. the coin
+  // toss); the admin always does.
+  const question = (q: Record<string, any>, forAdmin = false): Question => {
     const out: Question = {
       id: Number(q.id), position: q.position, kind: q.kind, prompt: q.prompt, options: q.options ?? null,
       line: num(q.line), isTiebreak: q.is_tiebreak, voided: q.voided,
@@ -161,7 +163,7 @@ async function common(query: Q, sdb: Db, seasonId: number) {
     if (locked) {
       out.answers = answers.filter((a) => String(a.season_question_id) === String(q.id)).map((a) => ({ playerName: a.name, value: a.value }))
     }
-    if (q.correct != null) out.correct = q.correct
+    if (q.correct != null && (locked || forAdmin)) out.correct = q.correct
     return out
   }
   const pc = s.payout_cents as Record<string, number>
@@ -226,8 +228,13 @@ export async function playerView(db: Db, playerId: number): Promise<PlayerView> 
 export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
   return snapshot(db, async (query, sdb) => {
     const c = await common(query, sdb, seasonId)
-    const decisions = (await query(`select id, quarter, note, at from payout_decisions where season_id = $1 order by id`, [seasonId])).rows
-      .map((d) => ({ id: Number(d.id), quarter: d.quarter, note: d.note, at: iso(d.at)! }))
+    // A decision only settles a quarter if it was made after that quarter's current score; a later
+    // score change (feed correction or manual edit) reopens it. Compared in SQL (microseconds).
+    const decisionRows = (await query(
+      `select d.id, d.quarter, d.note, d.at, (s.updated_at is not null and d.at <= s.updated_at) as stale
+         from payout_decisions d left join scores s on s.season_id = d.season_id and s.quarter = d.quarter
+        where d.season_id = $1 order by d.id`, [seasonId])).rows
+    const decisions = decisionRows.map((d) => ({ id: Number(d.id), quarter: d.quarter, note: d.note, at: iso(d.at)! }))
     const year = new Date(c.s.kickoff_at).getUTCFullYear()
     const pool = (await query(`select id, kind, prompt, options, line from question_pool where year = $1 order by id`, [year])).rows
       .map((p) => ({ id: Number(p.id), kind: p.kind, prompt: p.prompt, options: p.options ?? null, line: num(p.line) }))
@@ -252,7 +259,7 @@ export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
       })),
       trivia: {
         questions: c.questions.map((q) => ({
-          ...c.question(q), autoKey: q.auto_key ?? null,
+          ...c.question(q, true), autoKey: q.auto_key ?? null,
           suggested: q.auto_key
             ? suggestAnswer({ auto_key: q.auto_key as AutoKey, line: num(q.line) ?? undefined, options: q.options ?? undefined }, suggestScores)
             : null,
@@ -265,9 +272,9 @@ export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
         .map((q) => ({ id: Number(q.id), position: q.position, prompt: q.prompt })),
       // recordDecision does not clear the service's flag, so a recorded decision resolves it here.
       results: c.results.map((r) => {
-        const decided = decisions.some((d) => d.quarter === r.quarter)
+        const decided = decisionRows.some((d) => d.quarter === r.quarter && !d.stale)
         return {
-          ...c.playerResult(r), winnerPlayerId: r.winnerPlayerId, unpaidWinner: r.unpaidWinner,
+          ...c.playerResult(r), waitingFor: r.waitingFor, winnerPlayerId: r.winnerPlayerId, unpaidWinner: r.unpaidWinner,
           needsAdminDecision: (r.needsAdminDecision || r.unpaidWinner) && !decided, decided,
         }
       }),

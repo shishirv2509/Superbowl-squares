@@ -9,6 +9,8 @@ import { QUARTERS, withTx, type Db, type Quarter } from './tx'
 export type QuarterResult = {
   quarter: Quarter
   complete: boolean
+  /** Set on a later quarter whose score is in while an earlier quarter (this one) is still open. */
+  waitingFor: Quarter | null
   winnerPlayerId: number | null
   winnerName: string | null
   amount: number
@@ -118,22 +120,31 @@ export async function quarterResults(db: Db, seasonId: number): Promise<QuarterR
       }
     }
 
-    // computePayouts rolls every unclaimed quarter forward; a quarter that has not happened yet is
-    // pending, not unclaimed, so its planned amount only includes money rolled in from finished quarters.
+    // Only the completed PREFIX (Q1 up to the first incomplete quarter) is settled. computePayouts rolls
+    // every unclaimed quarter forward, so an incomplete quarter must never reach it: its money would
+    // roll into a later quarter while still being shown as its own pending payout. A later quarter
+    // whose score is already in (manual scores out of order) waits for the earlier one, with no
+    // rolled-in money and no payout; everything recomputes once the earlier quarter completes.
+    const firstOpen = QUARTERS.findIndex((q) => !complete[q])
+    const prefix = firstOpen === -1 ? QUARTERS : QUARTERS.slice(0, firstOpen)
+    // A payout line depends only on the quarters before it, so lines inside the prefix are exact.
+    const lines = computePayouts({ base, winners })
     let carry = 0
-    return computePayouts({ base, winners }).map((line): QuarterResult => {
-      const q = line.quarter
-      if (!complete[q]) {
-        const planned = base[q] + carry
-        const result = { quarter: q, complete: false, winnerPlayerId: null, winnerName: null, amount: planned,
-          rolledIn: carry, unpaidWinner: false, needsAdminDecision: false }
-        carry = 0
-        return result
+    return QUARTERS.map((q, i): QuarterResult => {
+      if (i < prefix.length) {
+        const line = lines[i]
+        carry = line.playerId === null ? base[q] + line.rolledIn : 0
+        const w = info.get(q)
+        return { quarter: q, complete: true, waitingFor: null, winnerPlayerId: line.playerId, winnerName: w?.name ?? null,
+          amount: line.amount, rolledIn: line.rolledIn, unpaidWinner: !!w && !w.paid, needsAdminDecision: line.needsAdminDecision }
       }
-      carry = line.playerId === null ? base[q] + line.rolledIn : 0
-      const w = info.get(q)
-      return { quarter: q, complete: true, winnerPlayerId: line.playerId, winnerName: w?.name ?? null, amount: line.amount,
-        rolledIn: line.rolledIn, unpaidWinner: !!w && !w.paid, needsAdminDecision: line.needsAdminDecision }
+      if (i === prefix.length) {
+        // The first open quarter: its planned amount includes money rolled in from finished quarters.
+        return { quarter: q, complete: false, waitingFor: null, winnerPlayerId: null, winnerName: null, amount: base[q] + carry,
+          rolledIn: carry, unpaidWinner: false, needsAdminDecision: false }
+      }
+      return { quarter: q, complete: false, waitingFor: complete[q] ? QUARTERS[prefix.length] : null, winnerPlayerId: null,
+        winnerName: null, amount: base[q], rolledIn: 0, unpaidWinner: false, needsAdminDecision: false }
     })
   } finally {
     client.release()

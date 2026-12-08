@@ -206,6 +206,39 @@ describe('quarterResults', () => {
     expect(q3).toMatchObject({ complete: false, winnerPlayerId: null, amount: 10000, rolledIn: 0 })
   })
 
+  it('a later quarter scored before an earlier one waits instead of counting money twice (final review C1)', async () => {
+    const id = await season() // Q1 $100, Q2 $200, Q3 $100, FINAL $400
+    await draw(id)
+    const p = (await addPlayer(t.db, id, 'Ann')).id
+    await claimSquare(t.db, p, 'Q2', 0, 7) // Q2 = 10-7
+    await setManualScore(t.db, id, 'Q2', 10, 7) // Q2 entered before Q1
+    let rs = await quarterResults(t.db, id)
+    expect(rs[0]).toMatchObject({ quarter: 'Q1', complete: false, waitingFor: null, amount: 10000, rolledIn: 0 })
+    expect(rs[1]).toMatchObject({ quarter: 'Q2', complete: false, waitingFor: 'Q1', winnerPlayerId: null, amount: 20000, rolledIn: 0, needsAdminDecision: false })
+    expect(rs[2]).toMatchObject({ quarter: 'Q3', complete: false, waitingFor: null, amount: 10000, rolledIn: 0 })
+    // Nothing is counted twice: the amounts still add up to the planned payouts.
+    expect(rs.reduce((t, r) => t + r.amount, 0)).toBe(80000)
+    // Q1 arrives (unclaimed): everything recomputes and Q1's money rolls into Q2 once.
+    await setManualScore(t.db, id, 'Q1', 3, 0)
+    rs = await quarterResults(t.db, id)
+    expect(rs[0]).toMatchObject({ complete: true, waitingFor: null, winnerPlayerId: null, amount: 0 })
+    expect(rs[1]).toMatchObject({ complete: true, waitingFor: null, winnerPlayerId: p, amount: 30000, rolledIn: 10000 })
+    expect(rs[2]).toMatchObject({ complete: false, amount: 10000, rolledIn: 0 })
+  })
+
+  it('every quarter after an open one waits, and the open one keeps the rollover it already earned', async () => {
+    const id = await season()
+    await draw(id)
+    await setManualScore(t.db, id, 'Q1', 3, 0) // unclaimed: rolls into Q2
+    await setManualScore(t.db, id, 'Q3', 17, 14)
+    await setManualScore(t.db, id, 'FINAL', 24, 21)
+    const rs = await quarterResults(t.db, id)
+    expect(rs.map((r) => [r.quarter, r.complete, r.waitingFor, r.amount, r.rolledIn])).toEqual([
+      ['Q1', true, null, 0, 0], ['Q2', false, null, 30000, 10000], ['Q3', false, 'Q2', 10000, 0], ['FINAL', false, 'Q2', 40000, 0],
+    ])
+    expect(rs.some((r) => r.needsAdminDecision)).toBe(false)
+  })
+
   it('an unclaimed FINAL keeps the accumulated amount and needs an admin decision', async () => {
     const id = await season()
     await draw(id)

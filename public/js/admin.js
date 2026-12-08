@@ -922,11 +922,12 @@ function payoutSection(v) {
   const rows = v.results.map((r) => {
     const p = r.winnerPlayerId != null ? players.get(r.winnerPlayerId) : null
     let who, sub
-    if (!r.complete) { who = 'Pending'; sub = r.rolledIn ? `Pays ${money(r.amount)} with rollover` : `Pays ${money(r.amount)}` }
+    if (r.waitingFor) { who = `Waiting for ${QNAME[r.waitingFor]}`; sub = `Score is in; settles once the ${QNAME[r.waitingFor]} score is entered` }
+    else if (!r.complete) { who = 'Pending'; sub = r.rolledIn ? `Pays ${money(r.amount)} with rollover` : `Pays ${money(r.amount)}` }
     else if (r.winnerName) { who = [r.winnerName, ' ', h('span', { class: p?.paid ? 'chip ok' : 'chip warn', text: p?.paid ? 'paid' : 'unpaid' })]; sub = r.rolledIn ? `includes ${money(r.rolledIn)} rolled over` : null }
     else { who = 'Unclaimed square'; sub = r.quarter === 'FINAL' ? 'Nothing to roll into: your decision' : 'Rolls over to the next quarter automatically' }
     return h('div', { class: 'pay' }, h('div', { class: 'l', text: QNAME[r.quarter] }),
-      h('div', { class: 'w' }, who, sub ? h('small', { text: sub }) : null), h('div', { class: 'm', text: money(r.complete && !r.winnerName && r.quarter !== 'FINAL' ? 0 : r.amount) }))
+      h('div', { class: 'w' }, who, sub ? h('small', { text: sub }) : null), h('div', { class: 'm', text: r.waitingFor ? '—' : money(r.complete && !r.winnerName && r.quarter !== 'FINAL' ? 0 : r.amount) }))
   })
   // Everything waiting on the admin: quarters (unpaid winner / unclaimed Final) and the trivia prize.
   const open = v.results.filter((r) => r.needsAdminDecision).map((r) => ({
