@@ -4,13 +4,14 @@ const SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/n
 
 type Competitor = { score?: string; linescores?: { value?: number }[]; team?: { abbreviation?: string } }
 type Event = {
-  status?: { period?: number; type?: { name?: string } }
+  status?: { period?: number; type?: { name?: string; state?: string; completed?: boolean } }
   competitions?: { competitors?: Competitor[] }[]
 }
 
 const abbr = (c: Competitor) => c.team?.abbreviation?.toUpperCase()
 
-// Anything else (postponed, delayed, cancelled, ...) is unknown: record nothing.
+// Known names. Others are final if ESPN marks them completed (see statusOf); anything else
+// (postponed, delayed, cancelled, ...) is unknown: record nothing.
 const STATUS: Record<string, FeedSnapshot['status']> = {
   STATUS_SCHEDULED: 'pre',
   STATUS_IN_PROGRESS: 'in',
@@ -19,6 +20,27 @@ const STATUS: Record<string, FeedSnapshot['status']> = {
   STATUS_FINAL: 'final',
 }
 const PAUSED = new Set(['STATUS_END_PERIOD', 'STATUS_HALFTIME'])
+// A game that is over but did not finish: never treat it as final, whatever its state says.
+const NOT_PLAYED_OUT = /POSTPONED|CANCEL|SUSPENDED|FORFEIT/
+
+const warned = new Set<string>()
+function warnUnknown(name: string) {
+  if (warned.has(name)) return
+  warned.add(name)
+  console.warn(`espn: unknown game status ${JSON.stringify(name.slice(0, 60))}; recording nothing for it`)
+}
+
+/**
+ * ESPN names more final states than STATUS_FINAL (e.g. STATUS_FINAL_OVERTIME), so a finished game is
+ * also recognised by `completed: true` or `state: 'post'`. The headline-vs-linescore check still applies.
+ */
+function statusOf(type: { name?: string; state?: string; completed?: boolean } | undefined): FeedSnapshot['status'] | undefined {
+  const name = type?.name ?? ''
+  if (STATUS[name]) return STATUS[name]
+  if ((type?.completed === true || type?.state === 'post') && !NOT_PLAYED_OUT.test(name)) return 'final'
+  warnUnknown(name)
+  return undefined
+}
 
 /** Finds the game between the two teams (either order) in an ESPN scoreboard payload. */
 export function parseScoreboard(json: unknown, teamAKey: string, teamBKey: string): FeedSnapshot | null {
@@ -31,7 +53,7 @@ export function parseScoreboard(json: unknown, teamAKey: string, teamBKey: strin
     const cb = comps.find((c) => abbr(c) === b)
     if (!ca || !cb) continue
     const name = e.status?.type?.name ?? ''
-    let status = STATUS[name]
+    let status = statusOf(e.status?.type)
     if (!status) return null
     const la = ca.linescores ?? []
     const lb = cb.linescores ?? []

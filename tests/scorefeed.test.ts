@@ -48,6 +48,41 @@ describe('parseScoreboard', () => {
     expect(parseScoreboard(fixture('espn-postponed'), 'KC', 'LAR')).toBeNull()
   })
 
+  // Hand-made variants of the recorded espn-overtime fixture (NOT recorded ESPN payloads): only
+  // status.type is changed, to the shapes ESPN uses for other final states.
+  const withType = (type: Record<string, unknown>) => {
+    const j = fixture('espn-overtime')
+    j.events[0].status.type = type
+    return j
+  }
+
+  it('treats STATUS_FINAL_OVERTIME (completed, state post) as final (final review I3, hand-made variant)', () => {
+    const s = parseScoreboard(withType({ name: 'STATUS_FINAL_OVERTIME', state: 'post', completed: true }), 'KC', 'LAR')!
+    expect(s.status).toBe('final')
+    expect(s.periods).toHaveLength(5)
+    expect(parseScoreboard(withType({ name: 'STATUS_SOMETHING_NEW', state: 'post' }), 'KC', 'LAR')!.status).toBe('final')
+    expect(parseScoreboard(withType({ name: 'STATUS_SOMETHING_ELSE', completed: true }), 'KC', 'LAR')!.status).toBe('final')
+  })
+
+  it('still requires the linescores to add up before an unknown-name final counts (hand-made variant)', () => {
+    const j = withType({ name: 'STATUS_FINAL_OVERTIME', state: 'post', completed: true })
+    j.events[0].competitions[0].competitors[0].score = '999'
+    expect(parseScoreboard(j, 'KC', 'LAR')).toMatchObject({ status: 'in', periodEnded: true })
+  })
+
+  it('returns null and warns once (no tokens) for an unknown status that is not completed; postponed stays null even if post', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const unknown = withType({ name: 'STATUS_UNSEEN_I3', state: 'in', completed: false })
+      expect(parseScoreboard(unknown, 'KC', 'LAR')).toBeNull()
+      expect(parseScoreboard(unknown, 'KC', 'LAR')).toBeNull()
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes('STATUS_UNSEEN_I3'))).toHaveLength(1)
+      expect(parseScoreboard(withType({ name: 'STATUS_POSTPONED', state: 'post', completed: false }), 'KC', 'LAR')).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('returns null when no game has both teams', () => {
     expect(parseScoreboard(fixture('espn-final'), 'KC', 'SEA')).toBeNull()
     expect(parseScoreboard({ events: [] }, 'KC', 'LAR')).toBeNull()
