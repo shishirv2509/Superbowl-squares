@@ -39,6 +39,7 @@ function validateInput(i: SeasonPatch): void {
     throw new GameError('INVALID', 'buyInCents must be a non-negative integer')
   if (i.kickoffAt !== undefined && Number.isNaN(i.kickoffAt.getTime()))
     throw new GameError('INVALID', 'Invalid kickoff time')
+  if (i.teamA && i.teamB && i.teamA.key === i.teamB.key) throw new GameError('INVALID', 'teamA and teamB must be different teams')
 }
 
 function cleanName(raw: string): { name: string; key: string } {
@@ -85,11 +86,25 @@ export async function createSeason(db: Db, input: SeasonInput): Promise<{ id: nu
   })
 }
 
+/**
+ * Drawn trivia questions have the team names baked into their prompts and options, so the teams
+ * themselves (key or name, including swapping A and B) are fixed once questions exist. Colors,
+ * abbreviations and logos can still change.
+ */
+async function refuseTeamChangeAfterDraw(c: PoolClient, id: number, season: { team_a: Team; team_b: Team }, patch: SeasonPatch) {
+  const changed = (next: Team | undefined, cur: Team) => next !== undefined && (next.key !== cur.key || next.name !== cur.name)
+  if (!changed(patch.teamA, season.team_a) && !changed(patch.teamB, season.team_b)) return
+  const { rows } = await c.query(`select 1 from season_questions where season_id = $1 limit 1`, [id])
+  if (rows.length) throw new GameError('CONFLICT', "Teams can't change after questions are drawn — redraw questions first")
+}
+
 export async function updateSeason(db: Db, id: number, patch: SeasonPatch): Promise<{ warnings: string[] }> {
   validateInput(patch)
   return withTx(db, async (c) => {
     const season = await lockSeason(c, id)
     if (season.locked_at) throw new GameError('LOCKED', 'Season is locked')
+    await refuseTeamChangeAfterDraw(c, id, season, patch)
+    if ((patch.teamA ?? season.team_a).key === (patch.teamB ?? season.team_b).key) throw new GameError('INVALID', 'teamA and teamB must be different teams')
     const keys = (Object.keys(patch) as (keyof SeasonInput)[]).filter((k) => patch[k] !== undefined && k in COLUMNS)
     if (keys.length) {
       const sets = keys.map((k, i) => `${COLUMNS[k]} = $${i + 2}${jsonKeys.has(k) ? '::jsonb' : ''}`)

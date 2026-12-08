@@ -54,6 +54,25 @@ describe('seasons', () => {
     await pool().query(`update seasons set locked_at = now() where id = $1`, [id])
     await rejectsWith(updateSeason(t.db, id, { name: 'X' }), 'LOCKED')
   })
+
+  it('refuses team changes once trivia questions are drawn; colors, abbr and logos still change (final review C2)', async () => {
+    const { id } = await createSeason(t.db, input())
+    await updateSeason(t.db, id, { teamA: team('c') }) // no questions yet: free to change
+    await pool().query(
+      `insert into season_questions (season_id, position, kind, prompt, is_tiebreak) values ($1, 1, 'num', 'Points by c?', true)`, [id])
+    const conflict = async (patch: Parameters<typeof updateSeason>[2]) => {
+      const err = await updateSeason(t.db, id, patch).then(() => null, (e) => e)
+      expect(err).toBeInstanceOf(GameError)
+      expect(err.code).toBe('CONFLICT')
+      expect(err.message).toBe("Teams can't change after questions are drawn — redraw questions first")
+    }
+    await conflict({ teamA: team('d') }) // different key
+    await conflict({ teamB: { ...team('b'), name: 'Renamed' } }) // same key, new name
+    await conflict({ teamA: team('b'), teamB: team('c') }) // swap A and B
+    await updateSeason(t.db, id, { teamA: { ...team('c'), color: '#123456', color2: '#abcdef', abbr: 'CC' }, teamB: team('b'), name: 'Ok' })
+    const row = (await pool().query(`select name, team_a from seasons where id = $1`, [id])).rows[0]
+    expect(row).toMatchObject({ name: 'Ok', team_a: { key: 'c', name: 'c', color: '#123456', color2: '#abcdef', abbr: 'CC' } })
+  })
 })
 
 describe('players', () => {
