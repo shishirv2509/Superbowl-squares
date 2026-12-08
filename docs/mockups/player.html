@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squares - player mockup</title>
+<!-- MOCKUP: static, fake data. Team logos are inline SVG monogram badges standing in for the real logos. Sample matchup: Seahawks (A, across) vs Chiefs (B, down). -->
+<style>:root{--a:#002244;--a2:#69be28;--b:#e31837;--b2:#ffb81c;--ink:#0f172a;--mute:#5b6577;--line:#e2e5ea;--bg:#f3f5f8;--card:#fff;--ok:#15803d;--warn:#b45309;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#dfe3ea}
+body{margin:0 auto;max-width:430px;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;cursor:pointer}
+.logo{display:block;flex:none}
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+.tabs a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--a2)}
+.banner{display:flex;gap:10px;align-items:center;margin:12px 16px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+.banner small{display:block;font-weight:400;opacity:.85}
+.banner.lock{background:#0f172a;color:#fff}
+.banner.pre{background:#fff7e0;color:#5c3d00;border:1px solid #f1d98a}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e8ebf0;color:#334155}
+.chip.ok{background:#dcfce7;color:#14532d}.chip.warn{background:#fef3c7;color:#78350f}.chip.live{background:#fee2e2;color:#7f1d1d}
+.mock-controls{margin:24px 16px;padding:12px;border:1px dashed #9aa4b5;border-radius:10px;font-size:12px;color:#475569;background:#fff}
+.mock-controls a{display:inline-block;margin:4px 6px 0 0;padding:8px 10px;border-radius:8px;background:#e8ebf0;color:#0f172a;text-decoration:none;font-weight:600}
+.shot .mock-controls{display:none}
+
+header.top{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 var(--line),0 6px 16px -10px rgba(15,23,42,.25)}
+.bar{height:5px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%)}
+.score{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 8px}
+.tm{display:flex;flex-direction:column;align-items:center;gap:2px;width:96px;font-size:12px;font-weight:700;letter-spacing:.04em}
+.tm.a{color:var(--a)}.tm.b{color:var(--b)}
+.mid{text-align:center}
+.pts{display:flex;align-items:center;gap:12px;font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.pts i{font-style:normal;color:#9aa4b5;font-size:20px}
+.clock{margin-top:4px;font-size:12px;font-weight:600;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 16px 0;padding:4px;background:#e8ebf0;border-radius:12px}
+.seg button{border:0;background:none;border-radius:9px;font-weight:700;color:#475569;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:4px}
+.seg button small{font-size:10px;font-weight:600;opacity:.8}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
+.meta{display:flex;justify-content:space-between;align-items:center;margin:14px 16px 8px;font-size:13px;color:var(--mute)}
+.meta b{color:var(--ink)}
+.boardwrap{margin:0 0 0 8px;overflow-x:auto;padding-bottom:8px}
+table.board{border-collapse:separate;border-spacing:3px}
+.board th,.board td{width:44px;height:44px;min-width:44px;padding:0;text-align:center}
+.corner{font-size:10px;font-weight:700;color:var(--mute);line-height:1.15}
+.board thead th{background:var(--a);color:#fff;border-radius:8px;font-weight:800;font-size:17px;position:sticky;top:0}
+.board tbody th{background:var(--b);color:#fff;border-radius:8px;font-weight:800;font-size:17px;position:sticky;left:0;z-index:3;box-shadow:4px 0 6px -3px rgba(15,23,42,.25)}
+.board th.q{font-weight:700}
+.axis{display:flex;justify-content:space-between;margin:0 16px 4px;font-size:12px;font-weight:700}
+.axis .ta{color:var(--a)}.axis .tb{color:var(--b)}
+.c{border-radius:8px;font-size:12px;font-weight:700;border:1.5px solid transparent;cursor:pointer;user-select:none}
+.c.open{background:#fff;border:1.5px dashed #b6bfcd;color:#9aa4b5;font-size:18px;font-weight:400}
+.c.oth{background:#e6e9ef;color:#475569;border-color:#e6e9ef}
+.c.mine{background:#dff3c9;color:#1f3a08;border-color:var(--a2);box-shadow:inset 0 0 0 1.5px var(--a2)}
+.c.win{background:linear-gradient(145deg,#ffd666,var(--b2));color:#3b2500;border-color:#e09a00;box-shadow:0 0 0 3px rgba(255,184,28,.45),0 4px 12px rgba(224,154,0,.5);font-size:12px;line-height:1.1;animation:pulse 2.4s ease-in-out infinite;position:relative;z-index:2}
+.c.win.mine{box-shadow:0 0 0 3px rgba(105,190,40,.7),0 0 0 6px rgba(255,184,28,.45)}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(255,184,28,.3),0 4px 12px rgba(224,154,0,.5)}}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:6px 16px 0;font-size:12px;color:var(--mute)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:16px;border-radius:5px;display:inline-block}
+.hint{margin:8px 16px 0;font-size:12px;color:var(--mute)}
+.panel{display:none}.panel.on{display:block}
+.card{background:#fff;border-radius:var(--r);margin:12px 16px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.win-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.win-row:first-child{border-top:0}
+.win-row .q{width:52px;font-weight:800}
+.win-row .who{flex:1}.win-row .who small{display:block;color:var(--mute)}
+.win-row .amt{font-weight:800;font-variant-numeric:tabular-nums}
+.sheet-bg{display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50}
+.sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:430px;background:#fff;border-radius:20px 20px 0 0;padding:18px 20px 24px;z-index:51;box-shadow:0 -10px 30px rgba(15,23,42,.25)}
+.sheet h3{margin:0 0 4px;font-size:18px}.sheet p{margin:0 0 14px;color:var(--mute)}
+.sheet .row{display:flex;gap:10px}.sheet button{flex:1;border:0;border-radius:12px;font-weight:700;min-height:48px}
+.btn-p{background:var(--a);color:#fff}.btn-s{background:#e8ebf0}
+.sheet .tag{display:inline-flex;gap:8px;padding:6px 10px;background:#f3f5f8;border-radius:8px;font-weight:700;margin-bottom:10px;font-size:13px}
+.toast{margin:10px 16px 0;padding:10px 14px;border-radius:10px;background:#fee2e2;color:#7f1d1d;font-weight:600;font-size:13px;display:none}
+body.claim .sheet-bg,body.claim .sheet{display:block}.sheet{display:none}
+body.taken .toast{display:block}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logoA" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#002244"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#69be28" stroke-width="3"/><text x="24" y="29.5" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="15" fill="#fff">SEA</text></symbol>
+<symbol id="logoB" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#e31837"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#ffb81c" stroke-width="3"/><text x="24" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="17" fill="#fff">KC</text></symbol>
+</defs></svg>
+
+<header class="top"><div class="bar"></div>
+<div class="score">
+ <div class="tm a"><svg class="logo" width="48" height="48"><use href="#logoA"/></svg>SEAHAWKS</div>
+ <div class="mid"><div class="pts"><span id="sa">0</span><i>-</i><span id="sb">0</span></div><div class="clock" id="clock">Kickoff 6:30 PM</div></div>
+ <div class="tm b"><svg class="logo" width="48" height="48"><use href="#logoB"/></svg>CHIEFS</div>
+</div>
+<nav class="tabs"><a class="on" data-p="sq" href="#">Squares</a><a data-p="tr" href="trivia.html">Trivia</a><a data-p="wi" href="#">Winners</a></nav>
+</header>
+
+<div id="banner"></div>
+<div class="toast" id="toast">Too slow - Marcus T. just took that square. Pick another.</div>
+
+<section class="panel on" id="p-sq">
+<div class="seg" id="seg"></div>
+<div class="meta"><span id="metaL"></span><span id="metaR"></span></div>
+<div class="axis"><span class="ta">&#8594; SEAHAWKS (across)</span><span class="tb">CHIEFS (down) &#8595;</span></div>
+<div class="boardwrap"><table class="board" id="board"></table></div>
+<div class="hint">Scroll the board sideways. Row and column labels stay pinned.</div>
+<div class="legend"><span><i style="background:#fff;border:1.5px dashed #b6bfcd"></i>Open</span><span><i style="background:#dff3c9;border:1.5px solid var(--a2)"></i>Mine</span><span><i style="background:#e6e9ef"></i>Taken</span><span><i style="background:linear-gradient(145deg,#ffd666,var(--b2));border:1.5px solid #e09a00"></i>Winner</span></div>
+<div style="height:24px"></div>
+</section>
+
+<section class="panel" id="p-wi">
+<div class="card" id="winlist"></div>
+</section>
+
+<div class="sheet-bg"></div>
+<div class="sheet"><span class="tag"><svg width="18" height="18"><use href="#logoA"/></svg>SEA ? &nbsp;/&nbsp; <svg width="18" height="18"><use href="#logoB"/></svg>KC ?</span>
+<h3>Claim this square?</h3><p>Q1 board, column 4, row 5. You have 3 of 5 squares used on Q1; this makes 4.</p>
+<div class="row"><button class="btn-s">Cancel</button><button class="btn-p">Claim square</button></div></div>
+
+<div class="mock-controls"><b>Mockup states</b> (not part of the design)<br>
+<a href="#open">Pre-lock</a><a href="#claim">Claim confirm</a><a href="#taken">Taken feedback</a><a href="#locked">Locked, Q1 won</a><a href="#final">Final complete</a></div>
+
+<script>
+if(/shot/.test(location.search))document.body.classList.add('shot');
+const NAMES=['DR','MT','JL','KP','AB','SW','CH','RG','LN','TO','EV','BM'];
+const SEAS={sa:'0',sb:'0'};
+function mk(state){
+ const locked=state==='locked'||state==='final';
+ const q1win={c:3,r:4}; // Q1 ended SEA 7 - KC 3 -> col digit 7, row digit 3
+ const cols=[3,8,0,7,9,2,5,1,6,4], rows=[6,1,4,9,3,0,8,5,2,7];
+ let h='<thead><tr><th class="corner">SEA<br>KC</th>';
+ for(let c=0;c<10;c++)h+='<th class="'+(locked?'':'q')+'">'+(locked?cols[c]:'?')+'</th>';
+ h+='</tr></thead><tbody>';
+ const mine=new Set(['0,2','2,5','3,3','5,1','7,6','8,2']);
+ for(let r=0;r<10;r++){h+='<tr><th class="'+(locked?'':'q')+'">'+(locked?rows[r]:'?')+'</th>';
+  for(let c=0;c<10;c++){const k=r+','+c;const x=(r*7+c*13+r*c)%11;let cls='open',t='+';
+   if(mine.has(k)){cls='mine';t='ME'}else if(x<6){cls='oth';t=NAMES[(r*3+c*5)%NAMES.length]}
+   if(locked&&r===q1win.r&&c===q1win.c){cls='win';t="DR<br>&#9733;"}
+   if(state==='claim'&&r===4&&c===3){cls='open';t='+';}
+   if(locked&&cls==='open'){t=''}
+   h+='<td><button class="c '+cls+'" style="width:44px;height:44px;padding:0" aria-label="'+cls+'">'+t+'</button></td>'}
+  h+='</tr>'}
+ document.getElementById('board').innerHTML=h+'</tbody>';
+}
+function seg(active,doneUpTo){
+ const L=['Q1','Q2','Q3','FINAL'],sub=[];
+ document.getElementById('seg').innerHTML=L.map((l,i)=>{
+  const s=i<doneUpTo?'&#10003; done':(i===doneUpTo?'live':'upcoming');
+  return '<button class="'+(i===active?'on':'')+'">'+l+'<small>'+(doneUpTo<0?'open':s)+'</small></button>'}).join('');
+}
+function render(){
+ const st=(location.hash||'#open').slice(1);
+ document.body.className=document.body.className.replace(/\b(claim|taken)\b/g,'').trim();
+ if(st==='claim')document.body.classList.add('claim');
+ if(st==='taken')document.body.classList.add('taken');
+ const locked=st==='locked'||st==='final';
+ mk(st);
+ const ban=document.getElementById('banner');
+ if(locked){
+  ban.innerHTML='<div class="banner lock"><span style="font-size:22px">&#128274;</span><div>Game locked at 6:25 PM<small>Numbers are drawn. Squares and answers can no longer change.</small></div></div>';
+  seg(0,st==='final'?4:1);
+  if(st==='locked'){sa.textContent=10;sb.textContent=7;clock.textContent='Q2 - 4:12';
+   metaL.innerHTML='<b>Q1 board</b> &middot; complete';metaR.innerHTML='<span class="chip ok">Q1 final: SEA 7 - KC 3</span>'}
+  else{sa.textContent=27;sb.textContent=24;clock.textContent='FINAL';metaL.innerHTML='<b>Q1 board</b> &middot; complete';metaR.innerHTML='<span class="chip ok">Q1 final: SEA 7 - KC 3</span>'}
+ } else {
+  ban.innerHTML='<div class="banner pre"><span style="font-size:22px">&#127922;</span><div>Numbers are drawn at lock<small>Pick your squares now. Row and column numbers appear when the admin locks the game (auto-locks at kickoff, 6:30 PM).</small></div></div>';
+  seg(0,-1);sa.textContent=0;sb.textContent=0;clock.textContent='Kickoff 6:30 PM';
+  metaL.innerHTML='<b>Q1 board</b> &middot; 4 of 5 squares used';metaR.innerHTML='<span class="chip warn">38 open</span>';
+ }
+ winlist.innerHTML=locked?(
+  '<div class="win-row"><div class="q">Q1</div><div class="who">Dana R.<small>SEA 7 - KC 3 &middot; square 7 / 3</small></div><div class="amt">$100</div></div>'+
+  '<div class="win-row"><div class="q" style="color:var(--mute)">Q2</div><div class="who" style="color:var(--mute)">In progress<small>Pays $100 (+ any rollover)</small></div><div class="amt" style="color:var(--mute)">$100</div></div>'+
+  '<div class="win-row"><div class="q" style="color:var(--mute)">Q3</div><div class="who" style="color:var(--mute)">Not started</div><div class="amt" style="color:var(--mute)">$100</div></div>'+
+  '<div class="win-row"><div class="q" style="color:var(--mute)">Final</div><div class="who" style="color:var(--mute)">Not started</div><div class="amt" style="color:var(--mute)">$200</div></div>'
+ ):'<div style="color:var(--mute)">Winners appear here as each quarter ends.</div>';
+}
+addEventListener('hashchange',render);render();
+document.querySelectorAll('.tabs a[data-p]').forEach(a=>a.addEventListener('click',e=>{if(a.dataset.p==='tr')return;e.preventDefault();
+ document.querySelectorAll('.tabs a').forEach(x=>x.classList.toggle('on',x===a));
+ document.getElementById('p-sq').classList.toggle('on',a.dataset.p==='sq');document.getElementById('p-wi').classList.toggle('on',a.dataset.p==='wi')}));
+</script></body></html>

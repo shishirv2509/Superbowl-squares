@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trivia - mockup</title>
+<!-- MOCKUP: static, fake data. Logos are inline SVG monogram stand-ins for real team logos. Sheet shows 7 of the 20 scored questions plus the tie-break. -->
+<style>:root{--a:#002244;--a2:#69be28;--b:#e31837;--b2:#ffb81c;--ink:#0f172a;--mute:#5b6577;--line:#e2e5ea;--bg:#f3f5f8;--card:#fff;--ok:#15803d;--warn:#b45309;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#dfe3ea}
+body{margin:0 auto;max-width:430px;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;cursor:pointer}
+.logo{display:block;flex:none}
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+.tabs a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--a2)}
+.banner{display:flex;gap:10px;align-items:center;margin:12px 16px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+.banner small{display:block;font-weight:400;opacity:.85}
+.banner.lock{background:#0f172a;color:#fff}
+.banner.pre{background:#fff7e0;color:#5c3d00;border:1px solid #f1d98a}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e8ebf0;color:#334155}
+.chip.ok{background:#dcfce7;color:#14532d}.chip.warn{background:#fef3c7;color:#78350f}.chip.live{background:#fee2e2;color:#7f1d1d}
+.mock-controls{margin:24px 16px;padding:12px;border:1px dashed #9aa4b5;border-radius:10px;font-size:12px;color:#475569;background:#fff}
+.mock-controls a{display:inline-block;margin:4px 6px 0 0;padding:8px 10px;border-radius:8px;background:#e8ebf0;color:#0f172a;text-decoration:none;font-weight:600}
+.shot .mock-controls{display:none}
+
+header.top{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 var(--line)}
+.bar{height:5px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%)}
+.score{display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 16px;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.score small{font-weight:600;font-size:12px;color:var(--mute)}
+.prog{margin:14px 16px 4px;display:flex;justify-content:space-between;align-items:baseline}
+.prog h2{margin:0;font-size:20px}
+.track{height:8px;background:#e1e5ec;border-radius:9px;margin:6px 16px 0;overflow:hidden}
+.track i{display:block;height:100%;background:var(--a2);border-radius:9px}
+.saved{font-size:12px;color:var(--mute);margin:6px 16px 0}
+.q{background:#fff;border-radius:var(--r);margin:12px 16px;padding:14px 14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.06);border:2px solid transparent}
+.q.todo{border-color:#f1c14a;background:#fffdf5}
+.q .n{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
+.q h3{margin:6px 0 12px;font-size:16px;line-height:1.3}
+.opts{display:grid;gap:8px}
+.opts.two{grid-template-columns:1fr 1fr}
+.o{min-height:48px;border-radius:11px;border:1.5px solid #cfd5df;background:#fff;font-weight:600;text-align:left;padding:8px 14px;display:flex;align-items:center;gap:10px}
+.opts.two .o{justify-content:center;text-align:center;flex-direction:column;gap:0;line-height:1.2}
+.o small{font-weight:500;color:var(--mute)}
+.o .dot{width:20px;height:20px;border-radius:50%;border:2px solid #b6bfcd;flex:none}
+.o.sel{border-color:var(--a);background:#e9f0f8;box-shadow:inset 0 0 0 1px var(--a)}
+.o.sel .dot{border-color:var(--a);background:radial-gradient(var(--a) 45%,#fff 50%)}
+.o.ok{border-color:var(--ok);background:#ecfdf3;box-shadow:inset 0 0 0 1px var(--ok)}
+.o.bad{border-color:#b91c1c;background:#fef2f2;box-shadow:inset 0 0 0 1px #b91c1c}
+.o[disabled]{cursor:default}
+.res{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;font-weight:600}
+.res.ok{color:var(--ok)}.res.bad{color:#b91c1c}.res.none{color:var(--mute)}
+.num{display:flex;gap:8px;align-items:stretch}
+.num input{flex:1;min-width:0;width:100%;min-height:52px;border-radius:11px;border:1.5px solid #cfd5df;padding:0 14px;font-size:22px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;background:#fff}
+.num input:disabled{background:#f3f5f8;color:#334155}
+.num button{width:52px;flex:none;border-radius:11px;border:1.5px solid #cfd5df;background:#fff;font-size:22px;font-weight:700}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+.lbd{background:#fff;border-radius:var(--r);margin:12px 16px;padding:6px 14px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.lb{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--line)}.lb:first-child{border-top:0}
+.lb b:first-child{width:22px;color:var(--mute)}.lb span{flex:1}.lb em{font-style:normal;font-weight:800}
+.lb.me{background:#eef6e6;margin:0 -14px;padding:0 14px}
+.sticky{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 16px 14px}
+.sticky div{background:var(--a);color:#fff;border-radius:12px;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.shot .sticky{position:static}
+.v-ans,.v-lock,.v-un{display:none}
+body.s-answered .v-ans,body.s-locked .v-lock,body.s-unanswered .v-un{display:block}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logoA" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#002244"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#69be28" stroke-width="3"/><text x="24" y="29.5" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="15" fill="#fff">SEA</text></symbol>
+<symbol id="logoB" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#e31837"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#ffb81c" stroke-width="3"/><text x="24" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="17" fill="#fff">KC</text></symbol>
+</defs></svg>
+
+<header class="top"><div class="bar"></div>
+<div class="score"><svg width="30" height="30"><use href="#logoA"/></svg><span id="sc">SEA 0 - 0 KC</span><svg width="30" height="30"><use href="#logoB"/></svg></div>
+<nav class="tabs"><a href="player.html">Squares</a><a class="on" href="#">Trivia</a><a href="player.html#locked">Winners</a></nav></header>
+
+<div id="banner"></div>
+<div class="prog"><h2 id="ttl">Trivia sheet</h2><span class="chip" id="chip"></span></div>
+<div class="track"><i id="bar"></i></div>
+<div class="saved" id="saved"></div>
+<div id="qs"></div>
+<div id="lbd"></div>
+<div class="sticky v-un"><div>Answer 6 more to finish</div></div>
+<div class="mock-controls"><b>Mockup states</b> (not part of the design)<br><a href="#unanswered">Unanswered</a><a href="#answered">Answered</a><a href="#locked">Locked</a></div>
+
+<script>
+if(/shot/.test(location.search))document.body.classList.add('shot');
+// type: mc | ou | num. a = my answer index (or null). c = correct (locked view). 
+const Q=[
+ {t:'mc',q:'Which team wins the coin toss?',o:['Seahawks','Chiefs'],a:0,c:1},
+ {t:'ou',q:'Total points scored (over/under 47.5)',line:47.5,a:0,c:0},
+ {t:'mc',q:'What is the first score of the game?',o:['Touchdown','Field goal','Safety','Defensive TD'],a:1,c:1},
+ {t:'mc',q:'Halftime headliner performs which song first?',o:['Option A','Option B','Option C','Option D','Option E'],a:null,c:2},
+ {t:'ou',q:'Length of the national anthem (over/under 2:03)',line:'2:03',a:null,c:1},
+ {t:'mc',q:'What position does the MVP play?',o:['Quarterback','Running back','Wide receiver','Defense / other'],a:0,c:0},
+ {t:'ou',q:'Longest made field goal (over/under 49.5 yds)',line:49.5,a:1,c:null,void:true},
+];
+const TB={q:'Tie-break: total combined points in the game',a:51,actual:44};
+function render(){
+ const st=(location.hash||'#unanswered').slice(1);
+ document.body.className='s-'+st+(/shot/.test(location.search)?' shot':'');
+ const lock=st==='locked',all=st==='answered';
+ const mine=Q.map((x,i)=>all&&x.a===null?{...x,a:[0,1,2,0,1][i%5]%(x.t==='ou'?2:(x.o||[]).length)}:x);
+ const done=lock||all?20:14;
+ ttl.textContent='Trivia sheet';
+ chip.className='chip '+(lock?'':(done===20?'ok':'warn'));chip.textContent=lock?'12 / 20 correct':done+' of 20 answered';
+ bar.style.width=(lock?60:done*5)+'%';bar.style.background=lock?'var(--a)':'';
+ saved.textContent=lock?'Everyone’s answers are now visible. Admin enters results as events happen.':'Answers save as you tap. You can change them until the game locks at 6:25 PM.';
+ banner.innerHTML=lock?'<div class="banner lock"><span style="font-size:22px">&#128274;</span><div>Game locked at 6:25 PM<small>Your answers are final.</small></div></div>':'';
+ sc.textContent=lock?'SEA 10 - 7 KC':'SEA 0 - 0 KC';
+ qs.innerHTML=mine.map((x,i)=>card(x,i,lock)).join('')+tb(lock,all);
+ lbd.innerHTML=lock?'<div class="lbd"><b style="display:block;padding:12px 0 6px">Leaderboard</b>'+
+  [['1','Dana R.','15'],['2','Marcus T.','14'],['3','You','12'],['4','Kim P.','12'],['5','Sam W.','11']].map(r=>'<div class="lb '+(r[1]==='You'?'me':'')+'"><b>'+r[0]+'</b><span>'+r[1]+'</span><em>'+r[2]+'</em></div>').join('')+'</div>':'';
+}
+function card(x,i,lock){
+ const todo=!lock&&x.a===null;
+ let body='';
+ if(x.t==='mc'){body='<div class="opts">'+x.o.map((o,j)=>opt(o,j,x,lock,false)).join('')+'</div>'}
+ else{body='<div class="opts two">'+['Over','Under'].map((o,j)=>opt(o,j,x,lock,true)).join('')+'</div>'}
+ let res='';
+ if(lock){ if(x.void)res='<div class="res none">Voided - event did not happen. Nobody scores this one.</div>';
+  else if(x.a===null)res='<div class="res none">No answer - no point</div>';
+  else if(x.a===x.c)res='<div class="res ok">&#10003; Correct +1</div>';
+  else res='<div class="res bad">&#10007; Correct answer: '+(x.t==='ou'?['Over','Under'][x.c]:x.o[x.c])+'</div>'}
+ return '<div class="q'+(todo?' todo':'')+'"><div class="n"><span>Question '+(i+1)+' &middot; '+(x.t==='mc'?'Multiple choice':'Over / under')+'</span>'+
+  (todo?'<span class="chip warn">Unanswered</span>':(lock?'':'<span class="chip ok">&#10003; Saved</span>'))+'</div><h3>'+x.q+'</h3>'+body+res+'</div>';
+}
+function opt(o,j,x,lock,ou){
+ let cls='o';if(x.a===j)cls+=' sel';
+ if(lock&&!x.void){if(j===x.c)cls='o ok';else if(x.a===j)cls='o bad'}
+ const sub=ou&&x.line!==undefined?'<small>line '+x.line+'</small>':'';
+ return '<button class="'+cls+'"'+(lock?' disabled':'')+'>'+(ou?'<span>'+o+'</span>'+sub:'<span class="dot"></span><span>'+o+'</span>')+'</button>';
+}
+function tb(lock,all){
+ const blank=!lock&&!all;
+ return '<div class="q'+(blank?' todo':'')+'"><div class="n"><span>Tie-break &middot; scores no point</span>'+(blank?'<span class="chip warn">Required for tie</span>':(lock?'':'<span class="chip ok">&#10003; Saved</span>'))+'</div><h3>'+TB.q+'</h3>'+
+  '<div class="num"><button '+(lock?'disabled':'')+'>&minus;</button><input inputmode="numeric" '+(lock?'disabled':'')+' value="'+(blank?'':TB.a)+'" placeholder="Your number"><button '+(lock?'disabled':'')+'>+</button></div>'+
+  (lock?'<div class="res none">Actual total: 44 &middot; your guess 51 (off by 7)</div>':'<div class="note">If players tie on points, the closest number wins. Leave it blank and you lose any tie.</div>')+'</div>';
+}
+addEventListener('hashchange',render);render();
+</script></body></html>

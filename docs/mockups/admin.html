@@ -1,0 +1,144 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin - mockup</title>
+<!-- MOCKUP: static, fake data. Logos are inline SVG monogram stand-ins for real team logos. QR codes are decorative placeholders, not scannable. -->
+<style>:root{--a:#002244;--a2:#69be28;--b:#e31837;--b2:#ffb81c;--ink:#0f172a;--mute:#5b6577;--line:#e2e5ea;--bg:#f3f5f8;--card:#fff;--ok:#15803d;--warn:#b45309;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#dfe3ea}
+body{margin:0 auto;max-width:430px;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;cursor:pointer}
+.logo{display:block;flex:none}
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+.tabs a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--mute);text-decoration:none;border-bottom:3px solid transparent}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--a2)}
+.banner{display:flex;gap:10px;align-items:center;margin:12px 16px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+.banner small{display:block;font-weight:400;opacity:.85}
+.banner.lock{background:#0f172a;color:#fff}
+.banner.pre{background:#fff7e0;color:#5c3d00;border:1px solid #f1d98a}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#e8ebf0;color:#334155}
+.chip.ok{background:#dcfce7;color:#14532d}.chip.warn{background:#fef3c7;color:#78350f}.chip.live{background:#fee2e2;color:#7f1d1d}
+.mock-controls{margin:24px 16px;padding:12px;border:1px dashed #9aa4b5;border-radius:10px;font-size:12px;color:#475569;background:#fff}
+.mock-controls a{display:inline-block;margin:4px 6px 0 0;padding:8px 10px;border-radius:8px;background:#e8ebf0;color:#0f172a;text-decoration:none;font-weight:600}
+.shot .mock-controls{display:none}
+
+header.top{background:var(--a);color:#fff;padding:14px 16px 16px}
+header.top h1{margin:0;font-size:20px}header.top p{margin:2px 0 0;opacity:.8;font-size:13px}
+.ov{display:flex;gap:6px;margin-top:12px}.ov i{flex:1;height:6px;border-radius:4px;background:rgba(255,255,255,.25)}.ov i.d{background:var(--a2)}.ov i.n{background:#fff}
+.step{background:#fff;border-radius:var(--r);margin:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.06);overflow:hidden}
+.step>h2{margin:0;padding:14px 16px;font-size:17px;display:flex;align-items:center;gap:10px;min-height:56px}
+.step>h2 .no{width:28px;height:28px;border-radius:50%;background:#e8ebf0;display:grid;place-items:center;font-size:14px;flex:none}
+.step>h2 .chip{margin-left:auto}
+.step.done>h2 .no{background:var(--a2);color:#0f172a}
+.step.now{box-shadow:0 0 0 2px var(--a),0 6px 18px -8px rgba(0,34,68,.4)}.step.now>h2 .no{background:var(--a);color:#fff}
+.sec{padding:4px 16px 16px;border-top:1px solid var(--line)}
+.sec h4{margin:14px 0 8px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.f{display:grid;gap:6px;margin:10px 0}.f label{font-size:13px;font-weight:600}
+.in{min-height:46px;border-radius:10px;border:1.5px solid #cfd5df;padding:0 12px;display:flex;align-items:center;background:#fff;font-weight:500}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.sw{display:flex;align-items:center;gap:10px;min-height:46px;border:1.5px solid #cfd5df;border-radius:10px;padding:0 10px}
+.sw i{width:26px;height:26px;border-radius:7px;flex:none;border:1px solid rgba(0,0,0,.15)}.sw span{font-size:13px;font-family:ui-monospace,Menlo,monospace}
+.pv{border-radius:12px;display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:700;margin-top:8px}
+.pv small{margin-left:auto;font-weight:600;opacity:.95}
+.note{font-size:12px;color:var(--mute);margin:6px 0}
+.warn{background:#fff7e0;border:1px solid #f1d98a;color:#5c3d00;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+.ok{background:#ecfdf3;border:1px solid #a7e3bd;color:#14532d;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+.bad{background:#fef2f2;border:1px solid #f4b4b4;color:#7f1d1d;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#e8ebf0;border-radius:10px}.seg2 button{border:0;border-radius:8px;background:none;font-weight:700;color:#475569}.seg2 .on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
+.stp{display:flex;align-items:center;gap:10px}.stp button{width:48px;border-radius:10px;border:1.5px solid #cfd5df;background:#fff;font-size:22px;font-weight:700}.stp b{flex:1;text-align:center;font-size:26px;font-variant-numeric:tabular-nums}
+.btn{min-height:48px;border-radius:12px;border:0;background:var(--a);color:#fff;font-weight:700;padding:0 18px;width:100%}
+.btn.sec2{background:#e8ebf0;color:var(--ink)}.btn.danger{background:#b91c1c}.btn.sm{width:auto;min-height:44px;padding:0 14px;font-size:13px}
+.pl{display:flex;align-items:center;gap:10px;min-height:60px;border-top:1px solid var(--line)}.pl:first-of-type{border-top:0}
+.pl .nm{flex:1;min-width:0}.pl .nm b{display:block}.pl .nm small{color:var(--mute)}
+.qr{width:44px;height:44px;border-radius:8px;border:1.5px solid #cfd5df;background:#fff;display:grid;place-items:center;padding:0}
+.tg{width:56px;height:34px;border-radius:20px;background:#cfd5df;position:relative;border:0;padding:0;flex:none;min-height:44px;background-clip:content-box;padding:5px 0}
+.tg::after{content:"";position:absolute;top:50%;left:3px;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.tg.on{background:var(--a2);background-clip:content-box}.tg.on::after{left:25px}
+.qrcard{display:flex;gap:14px;align-items:center;background:#f6f8fb;border-radius:12px;padding:12px;margin:8px 0}
+.qrcard code{font-size:12px;word-break:break-all;color:#334155}
+.kv{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:14px}.kv:first-of-type{border-top:0}
+.tr{padding:12px 0;border-top:1px solid var(--line)}.tr:first-of-type{border-top:0}
+.tr p{margin:0 0 8px;font-weight:600;font-size:14px}.tr .a{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{min-height:44px;border-radius:10px;border:1.5px solid #cfd5df;background:#fff;padding:0 14px;font-weight:600}
+.pill.sel{border-color:var(--ok);background:#ecfdf3;color:#14532d}
+.sug{font-size:12px;color:#1e40af;background:#e8f0ff;border-radius:8px;padding:6px 10px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sug b{white-space:nowrap}
+.pay{display:flex;align-items:center;gap:10px;min-height:56px;border-top:1px solid var(--line)}.pay:first-of-type{border-top:0}
+.pay .l{width:56px;font-weight:800}.pay .w{flex:1;font-size:14px}.pay .w small{display:block;color:var(--mute)}.pay .m{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logoA" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#002244"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#69be28" stroke-width="3"/><text x="24" y="29.5" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="15" fill="#fff">SEA</text></symbol>
+<symbol id="logoB" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#e31837"/><circle cx="24" cy="24" r="19.5" fill="none" stroke="#ffb81c" stroke-width="3"/><text x="24" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="17" fill="#fff">KC</text></symbol>
+</defs></svg>
+
+<header class="top"><h1>Super Bowl Squares - Admin</h1><p>2027 season &middot; Seahawks vs Chiefs</p>
+<div class="ov"><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i></div></header>
+
+<div class="step done"><h2><span class="no">&#10003;</span>1. Setup <span class="chip ok">Done</span></h2>
+<div class="sec">
+<h4>Teams and colors</h4>
+<div class="f"><label>Team A - across the top</label><div class="in">Seattle Seahawks</div>
+<div class="row"><div class="sw"><i style="background:#002244"></i><span>#002244</span></div><div class="sw"><i style="background:#69be28"></i><span>#69BE28</span></div></div>
+<div class="pv" style="background:#002244;color:#fff"><svg width="34" height="34"><use href="#logoA"/></svg>Seahawks<small>text 16.1:1 &middot; AA pass</small></div></div>
+<div class="f"><label>Team B - down the side</label><div class="in">Kansas City Chiefs</div>
+<div class="row"><div class="sw"><i style="background:#e31837"></i><span>#E31837</span></div><div class="sw"><i style="background:#ffb81c"></i><span>#FFB81C</span></div></div>
+<div class="pv" style="background:#e31837;color:#fff"><svg width="34" height="34"><use href="#logoB"/></svg>Chiefs<small>text 4.7:1 &middot; AA pass</small></div></div>
+<div class="ok">Colors are distinct (difference 99, needs 20+), so each team keeps its own color on its own axis. If two teams were near-identical, Team B would switch to a neutral gray automatically.</div>
+<div class="note">Logos shown here are placeholder monogram badges. Real logos are fetched at setup and stored on the site; you can upload or recolor either one.</div>
+<div class="seg2"><button class="on">Seahawks across</button><button>Chiefs across</button></div>
+<h4>Kickoff and cap</h4>
+<div class="f"><label>Kickoff (your timezone)</label><div class="in">Sun, Feb 14 &middot; 6:30 PM CT</div></div>
+<div class="kv"><span>Auto-lock at kickoff</span><b>On</b></div>
+<div class="f"><label>Squares per player, per quarter</label><div class="stp"><button>&minus;</button><b>5</b><button>+</button></div></div>
+<div class="warn"><b>Heads up:</b> 12 players x 5 = 60 squares per board. 40 squares will stay empty on each quarter.</div>
+<h4>Money (display only)</h4>
+<div class="kv"><span>Buy-in per player</span><b>$50</b></div><div class="kv"><span>Q1 / Q2 / Q3</span><b>$100 / $100 / $100</b></div><div class="kv"><span>Final / Trivia</span><b>$200 / $100</b></div>
+<div class="ok">Pot $600 = payouts $600. Adds up.</div>
+</div></div>
+
+<div class="step done"><h2><span class="no">&#10003;</span>2. Players and QR codes <span class="chip ok">12 added</span></h2>
+<div class="sec">
+<div class="row" style="margin-top:12px"><div style="font-weight:700">Paid: 10 of 12</div><button class="btn sm sec2" style="flex:none">+ Add player</button></div>
+<div style="margin-top:8px">
+<div class="pl"><div class="nm"><b>Dana Ruiz</b><small>5/5 per quarter</small></div><button class="qr" aria-label="Show QR"><svg width="30" height="30" viewBox="0 0 10 10"><path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0z" fill="#0f172a"/><path d="M1 1h2v2H1zM7 1h2v2H7zM1 7h2v2H1z" fill="#fff"/><path d="M5 5h2v1H5zM7 7h3v1H7zM5 8h2v2H5zM8 9h2v1H8z" fill="#0f172a"/></svg></button><button class="tg on" aria-label="Paid"></button></div>
+<div class="pl"><div class="nm"><b>Marcus Tran</b><small>5/5 per quarter</small></div><button class="qr" aria-label="Show QR"><svg width="30" height="30" viewBox="0 0 10 10"><path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0z" fill="#0f172a"/><path d="M1 1h2v2H1zM7 1h2v2H7zM1 7h2v2H1z" fill="#fff"/><path d="M5 5h2v1H5zM7 7h3v1H7zM5 8h2v2H5z" fill="#0f172a"/></svg></button><button class="tg on" aria-label="Paid"></button></div>
+<div class="pl"><div class="nm"><b>Kim Park</b><small>3/5 per quarter &middot; <span style="color:#b45309;font-weight:600">unpaid</span></small></div><button class="qr" aria-label="Show QR"><svg width="30" height="30" viewBox="0 0 10 10"><path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0z" fill="#0f172a"/><path d="M1 1h2v2H1zM7 1h2v2H7zM1 7h2v2H1z" fill="#fff"/><path d="M5 5h2v1H5zM8 8h2v2H8z" fill="#0f172a"/></svg></button><button class="tg" aria-label="Paid"></button></div>
+<div class="pl"><div class="nm"><b>Sam Whitfield</b><small>5/5 per quarter &middot; <span style="color:#b45309;font-weight:600">unpaid</span></small></div><button class="qr" aria-label="Show QR"><svg width="30" height="30" viewBox="0 0 10 10"><path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0z" fill="#0f172a"/><path d="M1 1h2v2H1zM7 1h2v2H7zM1 7h2v2H1z" fill="#fff"/><path d="M6 5h2v2H6zM5 8h4v1H5z" fill="#0f172a"/></svg></button><button class="tg" aria-label="Paid"></button></div>
+</div>
+<div class="note">Showing 4 of 12.</div>
+<h4>Selected: Kim Park</h4>
+<div class="qrcard"><svg width="96" height="96" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M0 0h4v4H0zM6 0h4v4H6zM0 6h4v4H0z" fill="#0f172a"/><path d="M1 1h2v2H1zM7 1h2v2H7zM1 7h2v2H1z" fill="#fff"/><path d="M5 5h2v1H5zM8 8h2v2H8zM5 8h2v2H5zM7 6h1v2H7z" fill="#0f172a"/></svg><div><b>Personal link</b><br><code>squares.example.app/p/9f3a...c71e</code></div></div>
+<div class="row"><button class="btn sm sec2">Copy link</button><button class="btn sm sec2">Re-issue</button></div>
+<div class="note">Re-issuing kills the old link and QR. QR is a placeholder here.</div>
+</div></div>
+
+<div class="step done"><h2><span class="no">&#10003;</span>3. Questions <span class="chip ok">20 + tie-break</span></h2>
+<div class="sec"><div class="kv"><span>Drawn from pool of 40</span><b>20 questions</b></div><div class="row" style="margin-top:6px"><button class="btn sm sec2">Swap a question</button><button class="btn sm sec2">Redraw</button></div></div></div>
+
+<div class="step now"><h2><span class="no">4</span>4. Lock game <span class="chip warn">Next</span></h2>
+<div class="sec">
+<div class="warn"><b>38 of 400 squares are empty</b> across the four boards. Empty squares stay empty and are not assigned. Unpaid players: Kim Park, Sam Whitfield (you can release their squares first).</div>
+<div class="bad"><b>This cannot be undone.</b> Locking draws the numbers once for all four boards and closes squares and trivia answers. There is no unlock.</div>
+<button class="btn danger">Lock game now</button>
+<div class="note" style="text-align:center">Auto-locks at kickoff, Sun 6:30 PM (in 2 h 14 min)</div>
+</div></div>
+
+<div class="step"><h2><span class="no">5</span>5. Results and payouts <span class="chip">After lock</span></h2>
+<div class="sec">
+<h4>Score feed</h4>
+<div class="ok" style="display:flex;justify-content:space-between;gap:10px"><span><b>ESPN feed: connected</b><br>Last checked 12 seconds ago</span><span class="chip ok">Auto</span></div>
+<div class="kv"><span>Q1 end</span><b>SEA 7 - KC 3 &middot; auto</b></div><div class="kv"><span>Q2 end</span><b style="color:var(--mute)">waiting for feed</b></div>
+<div class="row" style="margin-top:8px"><div class="in" style="justify-content:center">SEA 14</div><div class="in" style="justify-content:center">KC 10</div></div>
+<button class="btn sec2" style="margin-top:8px">Enter / correct Q2 score manually (logged)</button>
+<h4>Trivia answers</h4>
+<div class="tr"><p>1. Which team wins the coin toss?</p><div class="a"><button class="pill">Seahawks</button><button class="pill sel">&#10003; Chiefs</button><button class="pill" style="margin-left:auto">Void</button></div></div>
+<div class="tr"><p>2. Total points (over/under 47.5)</p><div class="a"><div class="sug"><span>Suggested from score: <b>Under</b> (44 pts)</span><button class="btn sm" style="flex:none;min-height:44px">Confirm</button></div></div></div>
+<div class="tr"><p>3. First score of the game</p><div class="a"><button class="pill">Touchdown</button><button class="pill">Field goal</button><button class="pill">Safety</button></div></div>
+<div class="note">Showing 3 of 21. Tie-break actual total is filled from the final score.</div>
+<h4>Payout decisions</h4>
+<div class="pay"><div class="l">Q1</div><div class="w">Dana Ruiz <span class="chip ok">paid</span><small>square 7 / 3</small></div><div class="m">$100</div></div>
+<div class="pay"><div class="l">Q2</div><div class="w">Unclaimed square<small>Rolls over to Q3 automatically</small></div><div class="m">$0</div></div>
+<div class="pay"><div class="l">Q3</div><div class="w">Pending<small>Pays $200 with rollover</small></div><div class="m">$200</div></div>
+<div class="bad" style="margin-top:12px"><b>Unpaid winner: Kim Park (Trivia, $100).</b> The game takes no action. Decide: pay out anyway, or reassign.<div class="row" style="margin-top:8px"><button class="btn sm sec2">Pay anyway</button><button class="btn sm sec2">Reassign</button></div></div>
+</div></div>
+<div style="height:30px"></div>
+</body></html>
