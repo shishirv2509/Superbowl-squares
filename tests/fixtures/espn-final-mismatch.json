@@ -1,0 +1,80 @@
+{
+  "_note": "HAND-DERIVED, not a real ESPN payload: KC @ LAR flagged final while the home linescores lag the headline score (linescores sum 7, score 10).",
+  "events": [
+    {
+      "shortName": "KC @ LAR",
+      "status": {
+        "period": 4,
+        "displayClock": "0:00",
+        "type": {
+          "name": "STATUS_FINAL",
+          "completed": true
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "10",
+              "linescores": [
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 1
+                },
+                {
+                  "value": 7.0,
+                  "displayValue": "7",
+                  "period": 2
+                },
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 3
+                },
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 4
+                }
+              ],
+              "team": {
+                "abbreviation": "LAR"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "17",
+              "linescores": [
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 1
+                },
+                {
+                  "value": 9.0,
+                  "displayValue": "9",
+                  "period": 2
+                },
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 3
+                },
+                {
+                  "value": 8.0,
+                  "displayValue": "8",
+                  "period": 4
+                }
+              ],
+              "team": {
+                "abbreviation": "KC"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

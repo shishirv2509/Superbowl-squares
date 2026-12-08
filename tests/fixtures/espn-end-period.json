@@ -1,0 +1,50 @@
+{
+  "_note": "HAND-DERIVED, not a real ESPN payload: DAL @ SEA between periods 1 and 2 (STATUS_END_PERIOD, period 1).",
+  "events": [
+    {
+      "shortName": "DAL @ SEA",
+      "status": {
+        "period": 1,
+        "displayClock": "3:29",
+        "type": {
+          "name": "STATUS_END_PERIOD",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "14",
+              "linescores": [
+                {
+                  "value": 14.0,
+                  "displayValue": "14",
+                  "period": 1
+                }
+              ],
+              "team": {
+                "abbreviation": "SEA"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "10",
+              "linescores": [
+                {
+                  "value": 10.0,
+                  "displayValue": "10",
+                  "period": 1
+                }
+              ],
+              "team": {
+                "abbreviation": "DAL"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

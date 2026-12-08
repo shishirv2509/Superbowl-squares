@@ -10,6 +10,7 @@ import type { Db } from '../lib/tx'
 export const config: Config = { schedule: '* * * * *' }
 
 const POLL_LEAD_MS = 15 * 60_000
+const POLL_MAX_AGE_MS = 12 * 3600_000 // stop polling a game that never reported FINAL
 
 type SeasonRow = { id: string | number; team_a: { key: string }; team_b: { key: string } }
 
@@ -18,10 +19,10 @@ async function pollableSeasons(db: Db, now: Date): Promise<SeasonRow[]> {
   try {
     const { rows } = await client.query(
       `select id, team_a, team_b from seasons s
-        where kickoff_at <= $1
+        where kickoff_at <= $1 and kickoff_at >= $2
           and not exists (select 1 from scores where season_id = s.id and quarter = 'FINAL')
         order by id`,
-      [new Date(now.getTime() + POLL_LEAD_MS)])
+      [new Date(now.getTime() + POLL_LEAD_MS), new Date(now.getTime() - POLL_MAX_AGE_MS)])
     return rows
   } finally {
     client.release()

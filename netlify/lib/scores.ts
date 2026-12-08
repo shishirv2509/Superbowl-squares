@@ -23,7 +23,7 @@ type Score = { a: number; b: number }
 function completedScores(snap: FeedSnapshot): Partial<Record<Quarter, Score>> {
   const out: Partial<Record<Quarter, Score>> = {}
   const cum = (n: number): Score => snap.periods.slice(0, n).reduce((s, p) => ({ a: s.a + p.a, b: s.b + p.b }), { a: 0, b: 0 })
-  const done = (p: number) => snap.periods.length >= p && (snap.status === 'final' || snap.period > p)
+  const done = (p: number) => snap.periods.length >= p && (snap.status === 'final' || snap.period > p || (snap.period === p && snap.periodEnded === true))
   if (done(1)) out.Q1 = cum(1)
   if (done(2)) out.Q2 = cum(2)
   if (done(3)) out.Q3 = cum(3)

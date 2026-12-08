@@ -49,6 +49,10 @@ describe('runTick', () => {
     const asked = (feed.getSnapshot as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])
     expect(asked).not.toContain('AAA')
     expect(asked).not.toContain('CCC')
+    const stale = await season('OLD', 'OLE', min(-13 * 60))
+    await runTick(t.db, NOW, feed)
+    expect((feed.getSnapshot as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).not.toContain('OLD')
+    expect(await scoreRows(stale)).toEqual([])
     expect(await scoreRows(early)).toEqual([])
   })
 

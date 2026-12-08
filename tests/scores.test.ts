@@ -7,6 +7,11 @@ import { claimSquare } from '../netlify/lib/squares'
 import { recordDecision, quarterResults, recordFeedScores, setManualScore } from '../netlify/lib/scores'
 import type { FeedSnapshot } from '../netlify/lib/scorefeed/types'
 import type { Quarter } from '../netlify/lib/tx'
+import { readFileSync } from 'node:fs'
+import { parseScoreboard } from '../netlify/lib/scorefeed/espn'
+
+const fixtureSnap = (n: string) =>
+  parseScoreboard(JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8')), 'DAL', 'SEA')!
 
 let t: Awaited<ReturnType<typeof makeTestDb>>
 const pool = () => t.db.pool as unknown as Pool
@@ -45,6 +50,25 @@ describe('recordFeedScores', () => {
       { quarter: 'Q1', team_a: 3, team_b: 0, source: 'feed' },
       { quarter: 'Q2', team_a: 10, team_b: 7, source: 'feed' },
     ])
+  })
+
+  it('records Q1+Q2 at halftime, Q1 at the end of period 1, and nothing extra while a period runs (fixtures)', async () => {
+    const half = await season()
+    expect((await recordFeedScores(t.db, half, fixtureSnap('espn-halftime'))).changedQuarters).toEqual(['Q1', 'Q2'])
+    const end1 = await season()
+    expect((await recordFeedScores(t.db, end1, fixtureSnap('espn-end-period'))).changedQuarters).toEqual(['Q1'])
+    const running = await season()
+    expect((await recordFeedScores(t.db, running, fixtureSnap('espn-in-progress'))).changedQuarters).toEqual(['Q1'])
+    const p3 = await season()
+    expect((await recordFeedScores(t.db, p3, fixtureSnap('espn-period3'))).changedQuarters).toEqual(['Q1', 'Q2'])
+  })
+
+  it('stores no FINAL while the final linescores disagree with the headline score', async () => {
+    const id = await season()
+    const s = parseScoreboard(JSON.parse(readFileSync(new URL('./fixtures/espn-final-mismatch.json', import.meta.url), 'utf8')), 'KC', 'LAR')!
+    const r = await recordFeedScores(t.db, id, s)
+    expect(r.changedQuarters).toEqual(['Q1', 'Q2', 'Q3'])
+    expect((await scoreRows(id)).map((x) => x.quarter)).not.toContain('FINAL')
   })
 
   it('stores nothing before kickoff or while period 1 is running', async () => {
