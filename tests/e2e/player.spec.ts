@@ -177,6 +177,8 @@ test('trivia answers autosave (multiple choice, over/under and the numeric tie-b
   const cards = page.locator('#qs .q')
   await expect(cards).toHaveCount(21)
   await expect(page.locator('#chip')).toContainText('0 of 20 answered')
+  await expect(page.locator('#saved')).toContainText('until the admin locks the game, before kickoff')
+  await expect(page.locator('body')).not.toContainText(/auto-lock/i)
 
   const first = cards.nth(0)
   await first.locator('button.o').first().click()

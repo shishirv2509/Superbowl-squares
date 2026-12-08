@@ -29,8 +29,6 @@ const fill = (el, ...kids) => { el.replaceChildren(...kids.flat().filter((k) => 
 
 // ---------- formatting ----------
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-// Mirrors AUTO_LOCK_LEAD_MINUTES in netlify/lib/lock.ts.
-const autoLockAt = (iso) => new Date(new Date(iso).getTime() - 30 * 60000).toISOString()
 const money = (cents) => '$' + (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2))
 function initials(name) {
   const w = String(name).trim().split(/\s+/).filter(Boolean)
@@ -179,7 +177,7 @@ function renderBanner(v) {
   } else if (state.tab === 'sq') {
     fill(b, h('div', { class: 'banner pre' }, h('span', { class: 'ico', 'aria-hidden': 'true', text: '\u{1F3B2}' }),
       h('div', {}, 'Numbers are drawn at lock', h('small', {
-        text: `Pick your squares now. Row and column numbers appear when the admin locks the game (auto-locks 30 min before kickoff, at ${time(autoLockAt(v.season.kickoffAt))}).`,
+        text: `Pick your squares now. Row and column numbers appear when the admin locks the game, before kickoff (${time(v.season.kickoffAt)}).`,
       }))))
   } else fill(b)
 }
@@ -358,7 +356,7 @@ function renderTrivia(v) {
     $('chip').textContent = `${answered} of ${scored.length} answered`
     $('track').style.width = `${(answered / scored.length) * 100}%`
     $('track').style.background = ''
-    $('saved').textContent = `Answers save as you tap. You can change them until the game locks (auto-locks 30 min before kickoff, at ${time(autoLockAt(v.season.kickoffAt))}).`
+    $('saved').textContent = `Answers save as you tap. You can change them until the admin locks the game, before kickoff (${time(v.season.kickoffAt)}).`
   }
   fill($('qs'), qs.map((q) => questionCard(q, locked)))
 

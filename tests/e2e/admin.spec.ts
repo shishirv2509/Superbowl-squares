@@ -387,11 +387,14 @@ test('the confirm sheet starts on Cancel and gives focus back on close; error to
   await expect(page.locator('#toast')).toHaveAttribute('role', 'alert')
 })
 
-test('auto-lock is described as 30 min before kickoff (final review C3)', async ({ page, request }) => {
+test('there is no auto-lock: the lock step warns the admin to lock before the anthem and coin toss', async ({ page, request }) => {
   const s = await reset(request)
   await login(page, s)
-  await expect(step(page, 'lock')).toContainText('Auto-lock 30 min before kickoff')
-  await expect(step(page, 'lock')).toContainText('anthem and coin toss')
+  const lockStep = step(page, 'lock')
+  await expect(lockStep.locator('#manual-lock')).toContainText('Nothing locks the game for you')
+  await expect(lockStep).toContainText('before the anthem and coin toss')
+  await expect(lockStep.getByRole('switch')).toHaveCount(0)
+  await expect(page.locator('#app')).not.toContainText(/auto-lock/i)
 })
 
 test('teams cannot change once questions are drawn; the server refusal is shown and colors still save (final review C2)', async ({ page, request }) => {
@@ -403,7 +406,7 @@ test('teams cannot change once questions are drawn; the server refusal is shown 
   // Questions get drawn (e.g. in another tab) before this save lands.
   await admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/questions/draw`, {})
   await setup.getByRole('button', { name: 'Save setup' }).click()
-  await expect(setup.locator('#setup-error')).toContainText("Teams can't change after questions are drawn — redraw questions first")
+  await expect(setup.locator('#setup-error')).toContainText("Teams can't change after questions are drawn, because the questions name the teams. Colors and logos can still change. To use different teams, start a new season.")
   expect((await view(request, s)).season.teams.A.key).toBe('SEA')
 
   await page.reload()

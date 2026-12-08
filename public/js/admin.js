@@ -67,12 +67,9 @@ const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', m
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
 const dollars = (cents) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2))
 const toCents = (v) => { const n = Number(String(v).trim() || '0'); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN }
-// Mirrors AUTO_LOCK_LEAD_MINUTES in netlify/lib/lock.ts.
-const AUTO_LOCK_LEAD_MINUTES = 30
-const autoLockAt = (iso) => new Date(new Date(iso).getTime() - AUTO_LOCK_LEAD_MINUTES * 60000).toISOString()
-function until(iso, passed = 'kickoff has passed') {
+function until(iso) {
   const ms = new Date(iso).getTime() - Date.now()
-  if (ms <= 0) return passed
+  if (ms <= 0) return 'kickoff has passed'
   const m = Math.round(ms / 60000), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60
   return 'in ' + (d ? `${d} d ` : '') + (d || hh ? `${hh} h ` : '') + `${mm} min`
 }
@@ -403,7 +400,8 @@ function renderSetup() {
   setStep('setup', state.creating ? { chip: 'New', chipClass: 'warn', now: true } : { chip: locked ? 'Locked' : 'Done', chipClass: 'ok', done: true })
 }
 
-// Drawn questions have the team names baked in, so the server refuses team changes until they are redrawn.
+// Drawn questions have the team names baked in: the server refuses team changes once questions exist
+// (redrawing does not clear them); a new season is the only way to change teams.
 const teamsFixed = () => !state.creating && !!state.view && !state.view.season.locked && state.view.trivia.questions.length > 0
 
 function teamField(side) {
@@ -452,7 +450,7 @@ function buildSetup(sec) {
     h('h4', { text: 'Teams and colors' }),
     state.teamsError ? h('div', { class: 'note', text: "Couldn't load the NFL team list. Type the team names and pick colours instead." }) : null,
     teamField('A'), teamField('B'),
-    teamsFixed() ? h('div', { class: 'note', id: 'teams-fixed', text: "Teams can't change after questions are drawn, because the questions name them. Colors can still change. To play with different teams, start a new season." }) : null,
+    teamsFixed() ? h('div', { class: 'note', id: 'teams-fixed', text: "Teams can't change after questions are drawn, because the questions name the teams. Colors and logos can still change. To use different teams, start a new season." }) : null,
     h('div', { id: 'distinct' }),
     h('div', { class: 'note', text: 'Logos are copied from ESPN to this site when you save, so game night does not depend on ESPN. A team without a logo shows a monogram badge.' }),
     h('div', { class: 'seg2', role: 'group', 'aria-label': 'Which team goes across the top' },
@@ -461,7 +459,7 @@ function buildSetup(sec) {
     h('h4', { text: 'Kickoff and cap' }),
     h('div', { class: 'f' }, h('label', { for: 'kickoff', text: 'Kickoff (your timezone)' }),
       h('input', { class: 'in', id: 'kickoff', type: 'datetime-local', 'data-k': 'kickoff', value: d.kickoff, disabled: locked, oninput: (e) => { d.kickoff = e.target.value; markDirty() } })),
-    state.creating ? null : h('div', { class: 'kv' }, h('span', { text: 'Auto-lock 30 min before kickoff' }), h('b', { text: state.view.season.autolockEnabled ? 'On' : 'Off' })),
+    h('div', { class: 'note', text: 'Kickoff is shown to players and starts score polling. It never locks the game: you press Lock yourself, before the anthem and coin toss.' }),
     h('div', { class: 'f' }, h('span', { text: 'Squares per player, per quarter' }),
       h('div', { class: 'stp' },
         h('button', { type: 'button', 'aria-label': 'Fewer squares per player', 'data-k': 'cap-minus', disabled: locked, text: '−', onclick: () => { if (d.cap > 1) { d.cap--; markDirty(); setupDerived() } } }),
@@ -554,7 +552,7 @@ async function saveSetup() {
   const logos = ['A', 'B'].filter((side) => d[side].fetchLogo && !d[side].logoKey).map((side) => [side, d[side].fetchLogo])
   const ok = await act(async () => {
     if (state.creating) {
-      const r = await api('/api/admin/seasons', { method: 'POST', body: { ...body, autolockEnabled: true } })
+      const r = await api('/api/admin/seasons', { method: 'POST', body })
       state.seasonId = r.id
       state.creating = false
       history.replaceState(null, '', `#season=${r.id}`)
@@ -797,12 +795,8 @@ function renderLock() {
       : h('div', { class: 'box ok', text: 'All 400 squares are claimed.' }),
     h('div', { class: 'box bad' }, h('b', { text: 'This cannot be undone.' }), ' Locking draws the numbers once for all four boards and closes squares and trivia answers. There is no unlock.'),
     h('button', { class: 'btn danger', type: 'button', text: 'Lock game now', onclick: () => lockSheet(state.view.emptySquares) }),
-    h('div', { class: 'kv', style: 'margin-top:10px;align-items:center' }, h('span', { text: 'Auto-lock 30 min before kickoff' }),
-      h('button', { class: 'tg', type: 'button', role: 'switch', 'aria-checked': String(s.autolockEnabled), 'aria-label': 'Auto-lock 30 min before kickoff',
-        onclick: () => act(() => api(base(), { method: 'PATCH', body: { autolockEnabled: !s.autolockEnabled } })) })),
-    h('div', { class: 'note', style: 'text-align:center', text: s.autolockEnabled
-      ? `Auto-locks 30 min before kickoff, ${when(autoLockAt(s.kickoffAt))} (${until(autoLockAt(s.kickoffAt), 'auto-lock time has passed')}), before the anthem and coin toss`
-      : 'Auto-lock is off: lock the game yourself before the anthem and coin toss.' }),
+    h('div', { class: 'box warn', id: 'manual-lock', style: 'margin-top:10px' }, h('b', { text: 'Nothing locks the game for you.' }),
+      ` Press Lock before the anthem and coin toss (kickoff ${when(s.kickoffAt)}, ${until(s.kickoffAt)}): some trivia questions are settled then.`),
   )
   setStep('lock', { chip: 'Next', chipClass: 'warn', now: v.trivia.questions.length > 0 && v.players.length > 0 })
 }
