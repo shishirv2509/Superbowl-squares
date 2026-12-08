@@ -7,6 +7,7 @@ export interface AuthEnv { ADMIN_PASSWORD: string; SESSION_SECRET: string }
 const COOKIE_NAME = 'admin_session'
 const SESSION_SECONDS = 12 * 60 * 60
 const MIN_SECRET_LENGTH = 16
+const MIN_PASSWORD_LENGTH = 12
 const MAX_MISSES = 20
 const MISS_WINDOW_MINUTES = 10
 
@@ -23,7 +24,7 @@ function safeEqual(a: string, b: string): boolean {
 
 function envIsUsable(env: AuthEnv): boolean {
   return (
-    typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length > 0 &&
+    typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length >= MIN_PASSWORD_LENGTH &&
     typeof env.SESSION_SECRET === 'string' && env.SESSION_SECRET.length >= MIN_SECRET_LENGTH
   )
 }
@@ -60,20 +61,22 @@ export async function playerByToken(
   rawToken: string,
   ip: string,
 ): Promise<{ id: number; seasonId: number; name: string }> {
-  const misses = async () => {
-    const rows = await db.sql`
-      select count(*)::int as n from lookup_failures
-      where ip = ${ip} and at > now() - make_interval(mins => ${MISS_WINDOW_MINUTES})`
-    return Number((rows as { n: number }[])[0].n)
-  }
-  if ((await misses()) > MAX_MISSES) throw new GameError('FORBIDDEN', 'Too many attempts')
-
+  // A valid token always works, whoever else shares this IP (one household or venue Wi-Fi);
+  // only failed lookups are counted, and the limit only ever refuses failed lookups.
   const token = rawToken.trim().toLowerCase()
   const rows = await db.sql`
     select id, season_id, name from players where token = ${token}`
   const row = (rows as { id: string | number; season_id: string | number; name: string }[])[0]
   if (row) return { id: Number(row.id), seasonId: Number(row.season_id), name: row.name }
 
+  const misses = async () => {
+    const rows = await db.sql`
+      select count(*)::int as n from lookup_failures
+      where ip = ${ip} and at > now() - make_interval(mins => ${MISS_WINDOW_MINUTES})`
+    return Number((rows as { n: number }[])[0].n)
+  }
+  // Already over the limit: refuse without recording more (the table cannot be grown without bound).
+  if ((await misses()) > MAX_MISSES) throw new GameError('FORBIDDEN', 'Too many attempts')
   await db.sql`insert into lookup_failures (ip) values (${ip})`
   if ((await misses()) > MAX_MISSES) throw new GameError('FORBIDDEN', 'Too many attempts')
   throw new GameError('NOT_FOUND', 'Not on the list')

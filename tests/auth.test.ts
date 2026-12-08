@@ -5,7 +5,7 @@ import { makeTestDb } from './helpers/testdb'
 import { GameError } from '../netlify/lib/errors'
 import { adminLogin, newToken, playerByToken, requireAdmin } from '../netlify/lib/auth'
 
-const env = { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: 'secret-for-tests' }
+const env = { ADMIN_PASSWORD: 'hunter2-horse-battery', SESSION_SECRET: 'secret-for-tests' }
 let t: Awaited<ReturnType<typeof makeTestDb>>
 const pool = () => t.db.pool as unknown as Pool
 const token = newToken()
@@ -43,7 +43,7 @@ describe('newToken', () => {
 
 describe('admin session', () => {
   it('accepts the cookie from a correct login with the required attributes', () => {
-    const c = adminLogin('hunter2', env)!
+    const c = adminLogin('hunter2-horse-battery', env)!
     expect(c).toContain('HttpOnly')
     expect(c).toContain('Secure')
     expect(c).toContain('SameSite=Strict')
@@ -63,40 +63,41 @@ describe('admin session', () => {
   })
 
   it('rejects a tampered cookie', () => {
-    const v = cookieValue(adminLogin('hunter2', env)!)
+    const v = cookieValue(adminLogin('hunter2-horse-battery', env)!)
     const last = v.slice(-1)
     const flipped = v.slice(0, -1) + (last === 'A' ? 'B' : 'A')
     expect(code(() => requireAdmin(flipped, env))).toBe('FORBIDDEN')
   })
 
   it('rejects a cookie signed with a different secret', () => {
-    const v = cookieValue(adminLogin('hunter2', env)!)
+    const v = cookieValue(adminLogin('hunter2-horse-battery', env)!)
     expect(code(() => requireAdmin(v, { ...env, SESSION_SECRET: 'other' }))).toBe('FORBIDDEN')
   })
 
   it('rejects a cookie older than 12 hours', () => {
     const issued = new Date('2026-01-01T00:00:00Z')
-    const v = cookieValue(adminLogin('hunter2', env, issued)!)
+    const v = cookieValue(adminLogin('hunter2-horse-battery', env, issued)!)
     expect(() => requireAdmin(v, env, new Date(issued.getTime() + 11 * 3600_000))).not.toThrow()
     expect(code(() => requireAdmin(v, env, new Date(issued.getTime() + 12 * 3600_000 + 1000)))).toBe('FORBIDDEN')
   })
 })
 
 describe('admin hardening', () => {
-  const good = () => cookieValue(adminLogin('hunter2', env)!)
+  const good = () => cookieValue(adminLogin('hunter2-horse-battery', env)!)
 
   it('refuses login and sessions when secrets are missing, empty or too short', () => {
     const bad = [
       { ADMIN_PASSWORD: '', SESSION_SECRET: env.SESSION_SECRET },
       { ADMIN_PASSWORD: undefined, SESSION_SECRET: env.SESSION_SECRET },
-      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: '' },
-      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: undefined },
-      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: 'short-secret' },
+      { ADMIN_PASSWORD: 'elevenchars', SESSION_SECRET: env.SESSION_SECRET }, // final review M4: needs 12+
+      { ADMIN_PASSWORD: 'hunter2-horse-battery', SESSION_SECRET: '' },
+      { ADMIN_PASSWORD: 'hunter2-horse-battery', SESSION_SECRET: undefined },
+      { ADMIN_PASSWORD: 'hunter2-horse-battery', SESSION_SECRET: 'short-secret' },
     ] as unknown as (typeof env)[]
     const v = good()
     for (const e of bad) {
       expect(adminLogin(e.ADMIN_PASSWORD ?? '', e)).toBeNull()
-      expect(adminLogin('hunter2', e)).toBeNull()
+      expect(adminLogin('hunter2-horse-battery', e)).toBeNull()
       expect(code(() => requireAdmin(v, e))).toBe('FORBIDDEN')
     }
   })
@@ -147,5 +148,17 @@ describe('playerByToken', () => {
     }
     await expect(playerByToken(t.db, 'nope', ip)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(playerByToken(t.db, 'nope', '4.4.4.4')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('a valid token still works from an IP that already has more than 20 misses (final review I2)', async () => {
+    const ip = '5.5.5.5'
+    for (let i = 0; i < 25; i++) await playerByToken(t.db, 'nope', ip).catch(() => {})
+    await expect(playerByToken(t.db, 'nope', ip)).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Too many attempts' })
+    expect(await playerByToken(t.db, token, ip)).toEqual({ id: playerId, seasonId, name: 'Mike' })
+    // Once over the limit, further misses are refused without growing the table.
+    const n = async () => Number((await pool().query(`select count(*) n from lookup_failures where ip = $1`, [ip])).rows[0].n)
+    const before = await n()
+    await playerByToken(t.db, 'nope', ip).catch(() => {})
+    expect(await n()).toBe(before)
   })
 })
