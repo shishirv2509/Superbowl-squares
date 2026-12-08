@@ -47,7 +47,7 @@ function cleanName(raw: string): { name: string; key: string } {
   return { name, key: name.toLowerCase() }
 }
 
-async function lockSeason(c: PoolClient, seasonId: number) {
+export async function lockSeason(c: PoolClient, seasonId: number) {
   const { rows } = await c.query(`select * from seasons where id = $1 for update`, [seasonId])
   if (!rows[0]) throw new GameError('NOT_FOUND', 'Season not found')
   return rows[0]
