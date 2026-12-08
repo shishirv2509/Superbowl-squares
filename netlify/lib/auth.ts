@@ -6,6 +6,7 @@ export interface AuthEnv { ADMIN_PASSWORD: string; SESSION_SECRET: string }
 
 const COOKIE_NAME = 'admin_session'
 const SESSION_SECONDS = 12 * 60 * 60
+const MIN_SECRET_LENGTH = 16
 const MAX_MISSES = 20
 const MISS_WINDOW_MINUTES = 10
 
@@ -20,11 +21,19 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb)
 }
 
+function envIsUsable(env: AuthEnv): boolean {
+  return (
+    typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length > 0 &&
+    typeof env.SESSION_SECRET === 'string' && env.SESSION_SECRET.length >= MIN_SECRET_LENGTH
+  )
+}
+
 function sign(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('base64url')
 }
 
 export function adminLogin(password: string, env: AuthEnv, now: Date = new Date()): string | null {
+  if (!envIsUsable(env) || typeof password !== 'string') return null
   if (!safeEqual(password, env.ADMIN_PASSWORD)) return null
   const payload = String(now.getTime() + SESSION_SECONDS * 1000)
   const value = `${payload}.${sign(payload, env.SESSION_SECRET)}`
@@ -33,6 +42,7 @@ export function adminLogin(password: string, env: AuthEnv, now: Date = new Date(
 
 export function requireAdmin(cookieHeader: string | null, env: AuthEnv, now: Date = new Date()): void {
   const forbidden = () => new GameError('FORBIDDEN')
+  if (!envIsUsable(env)) throw forbidden()
   const raw = (cookieHeader ?? '')
     .split(';')
     .map((s) => s.trim())

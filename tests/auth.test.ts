@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Pool } from 'pg'
 import { makeTestDb } from './helpers/testdb'
@@ -78,6 +79,48 @@ describe('admin session', () => {
     const v = cookieValue(adminLogin('hunter2', env, issued)!)
     expect(() => requireAdmin(v, env, new Date(issued.getTime() + 11 * 3600_000))).not.toThrow()
     expect(code(() => requireAdmin(v, env, new Date(issued.getTime() + 12 * 3600_000 + 1000)))).toBe('FORBIDDEN')
+  })
+})
+
+describe('admin hardening', () => {
+  const good = () => cookieValue(adminLogin('hunter2', env)!)
+
+  it('refuses login and sessions when secrets are missing, empty or too short', () => {
+    const bad = [
+      { ADMIN_PASSWORD: '', SESSION_SECRET: env.SESSION_SECRET },
+      { ADMIN_PASSWORD: undefined, SESSION_SECRET: env.SESSION_SECRET },
+      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: '' },
+      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: undefined },
+      { ADMIN_PASSWORD: 'hunter2', SESSION_SECRET: 'short-secret' },
+    ] as unknown as (typeof env)[]
+    const v = good()
+    for (const e of bad) {
+      expect(adminLogin(e.ADMIN_PASSWORD ?? '', e)).toBeNull()
+      expect(adminLogin('hunter2', e)).toBeNull()
+      expect(code(() => requireAdmin(v, e))).toBe('FORBIDDEN')
+    }
+  })
+
+  it('rejects a forged cookie signed with an empty secret', () => {
+    const payload = String(Date.now() + 3600_000)
+    const sig = createHmac('sha256', '').update(payload).digest('base64url')
+    expect(code(() => requireAdmin(`admin_session=${payload}.${sig}`, { ...env, SESSION_SECRET: '' }))).toBe('FORBIDDEN')
+  })
+
+  it('rejects an extended expiry with the old signature', () => {
+    const [payload, sig] = good().slice('admin_session='.length).split('.')
+    const extended = String(Number(payload) + 86_400_000)
+    expect(code(() => requireAdmin(`admin_session=${extended}.${sig}`, env))).toBe('FORBIDDEN')
+  })
+
+  it.each(['admin_session=', 'admin_session=a.b.c', 'admin_session=..', 'admin_session=abc.def', 'admin_session=.sig'])(
+    'rejects garbage cookie %s', (c) => {
+      expect(code(() => requireAdmin(c, env))).toBe('FORBIDDEN')
+    })
+
+  it('rejects a validly signed non-numeric payload', () => {
+    const sig = createHmac('sha256', env.SESSION_SECRET).update('abc').digest('base64url')
+    expect(code(() => requireAdmin(`admin_session=abc.${sig}`, env))).toBe('FORBIDDEN')
   })
 })
 
