@@ -77,7 +77,7 @@ Fields, all editable until the lock:
 
 - Season name/year; **Team A** and **Team B** names (the owner changes these every year) and which team is across the top vs down the side.
 - **Kickoff time** (with timezone) — used for the safety auto-lock.
-- **Squares per player per quarter** (integer). The owner sets this; example: 20 players × 5 = 100. The UI warns if players × cap < 100 (boards will have empty squares) or > 100 (not everyone can fill their quota).
+- **Squares per player per quarter** (integer). The cap applies **to each quarter's board separately**: with a cap of 5, a player takes 5 squares on each of the four boards (20 in all). The owner sets this; example: 20 players × 5 = 100 squares per board. The UI warns if players × cap < 100 (boards will have empty squares) or > 100 (not everyone can fill their quota).
 - **Money** (display only): buy-in per player, payout for each of Q1, Q2 (halftime), Q3, Final, trivia prize. The game shows the pot and whether payouts add up.
 - **Trivia**: pick 20 questions (see §11).
 - **Players**: add by name (optionally an email/phone note for the admin's own reference). Adding a player generates their token/QR. Players can be removed before the lock; their squares and answers are then released/deleted.
@@ -95,7 +95,8 @@ A new season can copy the previous season's player list and settings. Old season
 
 ## 10. Locking
 
-- The admin presses **Lock game**. The admin can also set the kickoff auto-lock: a Scheduled Function locks the game if it is not locked by kickoff **[My call]**; the admin can disable it.
+- The admin presses **Lock game**. The admin can also set the kickoff auto-lock: a Scheduled Function locks the game if it is not locked by kickoff **[My call]**; the admin can disable it. The check runs once a minute, so the lock may be up to a minute late, which is acceptable. It reads the kickoff time and the disable flag from the database on each run, so editing either takes effect immediately; times are stored in UTC and shown in the admin's timezone.
+- **[My call]** The lock never refuses because boards are not full: the admin gets a warning listing the empty squares and confirms. Empty squares stay empty; they are not assigned to anyone.
 - Lock is one atomic server step: set `locked_at`, draw the four boards' numbers. After `locked_at`, every write endpoint for squares and answers rejects with a "game locked" error. This is enforced in the server and database, not only in the UI.
 - Locked state is clearly shown to players: a banner "🔒 Game locked at 6:25 PM", the boards with numbers and everyone's squares, and the full trivia sheet. **[My call]** After the lock, all players' trivia answers become visible to everyone (transparency); before the lock a player sees only their own.
 - Unlock is not available. If the owner makes a mistake, they fix it via the admin override (logged), not by reopening play. **[My call]**
@@ -103,7 +104,7 @@ A new season can copy the previous season's player list and settings. Old season
 ## 11. Trivia
 
 - **Pool and draw:** a pool of about 40 candidate questions per year is drafted for the owner (popular prop-bet style: coin toss, first score, anthem length, halftime show, total points, MVP position, etc.). The game draws **20 at random once**, at season setup; every player gets the same 20. The admin can swap any question or redraw before the lock.
-- **Question types** (keep to a few): multiple choice (2–5 options), over/under on a number, and one **numeric tie-break** (e.g., total combined points).
+- **Question types** (keep to a few): multiple choice (2–5 options); over/under, which stores a line (e.g. 47.5) and has two answers; and a **numeric tie-break** (e.g., total combined points). **[My call]** The tie-break is an extra 21st question; the sheet has 20 scored questions plus the tie-break, which scores no point. Players must answer it to be eligible for a tie-break; leaving it blank means they lose any tie to someone who answered. The admin can **void** a question whose event never happens, and then nobody scores it.
 - **Answering:** players answer on their phone; answers save as they go and are editable until the lock. No answer = no point.
 - **Entering results:** during the game the admin marks the correct answer for each question as events happen. For questions derivable from the scoreboard (game winner, total points over/under, who leads at halftime, margin band), the game **suggests** the answer from the score feed and the admin confirms with one tap. Everything else is manual. **[My call]** Play-by-play automation is out of v1.
 - **Scoring:** 1 point per correct answer. Leaderboard updates as results are entered.
@@ -114,8 +115,9 @@ A new season can copy the previous season's player list and settings. Old season
 
 - For each board, the winning square is the one at (Team A last digit, Team B last digit) of the **cumulative** score at the end of that quarter: Q1 end, Q2 end (halftime), Q3 end, and Final (**overtime points included in Final**) **[My call]**.
 - A **Scheduled Function** runs every minute on game day, reads the score feed, and stores quarter-end scores when each period is complete. It is idempotent (re-running changes nothing).
-- Score source: a small interface `getScores(season)` with one implementation against an unofficial public scoreboard feed (e.g., ESPN's scoreboard JSON) and a **manual entry** implementation. The admin can always type or correct a quarter's score; every manual entry is logged. The feed's reliability and shape must be verified early (against any live NFL game) before the Super Bowl.
-- If the winning square is **unclaimed**, the payout **rolls over to the next quarter's payout**. If the Final's square is unclaimed, the game flags it and the admin decides what happens to that money. **[My call]**
+- **Quarter-complete detection:** a quarter is complete when the feed reports that period as finished (period number and status). Halftime = end of period 2; Final = game status final, including any overtime. If the feed gives only running totals without a clean flag, the builder may use game status and period transitions, and the admin can always confirm manually. **[My call]**
+- Score source: a small interface `getScores(season)` with one implementation against an unofficial public scoreboard feed (ESPN's public scoreboard JSON is the first one to try) and a **manual entry** implementation. The admin can always type or correct a quarter's score; every manual entry is logged. The feed's reliability and shape must be verified early (against any live NFL game) before the Super Bowl.
+- If the winning square is **unclaimed**, the payout **rolls over to the next quarter's payout automatically** and the displayed payout amounts update; the roll cascades if consecutive squares are unclaimed. If the Final's square is unclaimed, the game flags it and the admin decides what happens to that money. **[My call]** (See §13 for what happens when the winner is an unpaid player.)
 - Players see a "Winner" highlight on the board and a winners list as each quarter completes.
 
 ## 13. Money tracking
@@ -134,6 +136,7 @@ A new season can copy the previous season's player list and settings. Old season
 - **Audit log:** every admin action that affects results (score entry/override, correct-answer entry/change, player add/remove/re-issue, lock) is recorded with timestamp, old and new value, and is visible to all players after the lock. **[My call]**
 - Admin is allowed to play; because the admin enters answers and scores, the audit log is the safeguard.
 - Basic rate limiting on token lookups.
+- **Audit-log visibility [My call]:** after the lock, any player with a valid link can read the log, which lists every admin action affecting results or membership (score entry, answer entry/change, voids, lock, player add/remove/token re-issue) with timestamps and old/new values. It shows players by display name only, never links or tokens.
 
 ## 15. Architecture and data (guidance, not a prescription)
 
