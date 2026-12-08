@@ -4,7 +4,7 @@ import type { Config, Context } from '@netlify/functions'
 import { adminLogin, playerByToken, requireAdmin, type AuthEnv } from '../lib/auth'
 import { GameError, type GameErrorCode } from '../lib/errors'
 import { emptySquares, lockGame } from '../lib/lock'
-import { recordDecision, recordFeedScores, setManualScore } from '../lib/scores'
+import { recordDecision, recordFeedScores, setManualScore, type DecisionSubject } from '../lib/scores'
 import { espnFeed } from '../lib/scorefeed/espn'
 import type { ScoreFeed } from '../lib/scorefeed/types'
 import {
@@ -233,7 +233,7 @@ export function createApi(deps: ApiDeps): (req: Request, ip: string) => Promise<
     return OK
   })
   admin('POST', '/api/admin/seasons/:id/decisions', async (c) => {
-    await recordDecision(db, sid(c), str(c.body.quarter, 'quarter') as Quarter, str(c.body.note, 'note'))
+    await recordDecision(db, sid(c), str(c.body.quarter, 'quarter') as DecisionSubject, str(c.body.note, 'note'))
     return OK
   })
   admin('POST', '/api/admin/seasons/:id/poll', async (c) => {

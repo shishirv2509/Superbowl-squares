@@ -140,8 +140,11 @@ export async function quarterResults(db: Db, seasonId: number): Promise<QuarterR
   }
 }
 
-export async function recordDecision(db: Db, seasonId: number, quarter: Quarter, note: string): Promise<void> {
-  if (!QUARTERS.includes(quarter)) throw new GameError('INVALID', 'Unknown quarter')
+/** A payout the admin can decide on: a quarter's, or the trivia prize (spec §13: unpaid trivia winner). */
+export type DecisionSubject = Quarter | 'TRIVIA'
+
+export async function recordDecision(db: Db, seasonId: number, quarter: DecisionSubject, note: string): Promise<void> {
+  if (quarter !== 'TRIVIA' && !QUARTERS.includes(quarter)) throw new GameError('INVALID', 'Unknown quarter')
   await withTx(db, async (c) => {
     await lockSeason(c, seasonId)
     await c.query(`insert into payout_decisions (season_id, quarter, note) values ($1, $2, $3)`, [seasonId, quarter, note])

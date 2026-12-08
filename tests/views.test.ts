@@ -209,6 +209,26 @@ describe('adminView', () => {
     expect(v.decisions).toEqual([{ id: expect.any(Number), quarter: 'Q1', note: 'Bob pays later', at: expect.any(String) }])
   })
 
+  it('flags an unpaid trivia winner until a TRIVIA decision is recorded; players never see it', async () => {
+    const s = await setup()
+    await lockGame(t.db, s.id, 'admin')
+    // Ann (unpaid) answered every question the "0" way: make those correct and void the tie-break.
+    for (const q of s.qs.slice(0, 20)) await setCorrect(t.db, s.id, Number(q.id), answerFor(q, 0))
+    await voidQuestion(t.db, s.id, Number(s.qs[20].id))
+    let v = await adminView(t.db, s.id)
+    expect(v.trivia).toMatchObject({ triviaComplete: true, unpaidWinner: true, needsAdminDecision: true, decided: false })
+    await recordDecision(t.db, s.id, 'TRIVIA', 'Ann pays later')
+    v = await adminView(t.db, s.id)
+    expect(v.trivia).toMatchObject({ unpaidWinner: true, needsAdminDecision: false, decided: true })
+    expect(v.decisions.map((d) => d.quarter)).toEqual(['TRIVIA'])
+    const pv = await playerView(t.db, s.bob.id)
+    expect(pv.trivia).not.toHaveProperty('needsAdminDecision')
+    expect(pv.trivia).not.toHaveProperty('decided')
+    expect(pv.trivia).not.toHaveProperty('unpaidWinner')
+    expect(pv.audit!.map((e) => e.action)).not.toContain('payout_decision')
+    expect(JSON.stringify(pv)).not.toContain('Ann pays later')
+  })
+
   it('throws NOT_FOUND for an unknown season', async () => {
     await expect(adminView(t.db, 999999)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })

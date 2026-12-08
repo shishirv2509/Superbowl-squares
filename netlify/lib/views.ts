@@ -54,6 +54,7 @@ export type AdminView = {
   trivia: {
     questions: (Question & { autoKey: string | null; suggested: string | null })[]
     leaderboard: LeaderRow[] | null; triviaComplete: boolean; prize: number; unpaidWinner: boolean
+    needsAdminDecision: boolean; decided: boolean
   }
   pool: { id: number; kind: string; prompt: string; options: unknown[] | null; line: number | null }[]
   unresolvedQuestions: { id: number; position: number; prompt: string }[]
@@ -234,6 +235,7 @@ export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
     for (const q of QUARTERS) { const r = c.scoreOf(q); if (r) suggestScores[q] = { a: r.team_a, b: r.team_b } }
     const paid = new Map(c.players.map((p) => [String(p.id), p.paid as boolean]))
     const unpaidTrivia = c.triviaComplete && !!c.leaderboard?.some((r) => r.winner && !paid.get(String(r.id)))
+    const triviaDecided = decisions.some((d) => d.quarter === 'TRIVIA')
     return {
       season: {
         ...c.season, teams: { A: c.teamA, B: c.teamB }, buyInCents: Number(c.s.buy_in_cents),
@@ -256,6 +258,7 @@ export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
             : null,
         })),
         leaderboard: c.leaderboard, triviaComplete: c.triviaComplete, prize: c.prize, unpaidWinner: unpaidTrivia,
+        needsAdminDecision: unpaidTrivia && !triviaDecided, decided: triviaDecided,
       },
       pool,
       unresolvedQuestions: c.questions.filter((q) => !q.voided && q.correct == null)

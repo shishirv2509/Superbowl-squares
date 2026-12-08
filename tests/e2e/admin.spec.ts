@@ -251,9 +251,9 @@ test('a flagged unpaid winner shows a decision field; entering a score manually 
   await login(page, s)
 
   const results = step(page, 'results')
-  await results.getByLabel('Quarter').selectOption('Q1')
-  await results.getByLabel('SEA score').fill(String(a))
-  await results.getByLabel('KC score').fill(String(b))
+  await results.getByLabel('Quarter', { exact: true }).selectOption('Q1')
+  await results.getByLabel('SEA score', { exact: true }).fill(String(a))
+  await results.getByLabel('KC score', { exact: true }).fill(String(b))
   await results.getByRole('button', { name: 'Save Q1 score' }).click()
   await expect(results.locator('.kv', { hasText: 'Q1 end' })).toContainText(`SEA ${a} - KC ${b}`)
 
@@ -297,4 +297,64 @@ test('player names are rendered as text in the admin page, never as HTML', async
   await login(page, s)
   await expect(step(page, 'players').locator('.pl', { hasText: '<b id=x>Bo</b>' })).toHaveCount(1)
   await expect(page.locator('#x')).toHaveCount(0)
+})
+
+test('an unpaid trivia winner gets a decision field; saving the note clears it and is audited', async ({ page, request }) => {
+  const s = await reset(request)
+  const before = await view(request, s)
+  const q1 = before.trivia.questions.find((q: { position: number }) => q.position === 1)
+  const value = q1.kind === 'mc' ? String(q1.options[0].key) : q1.kind === 'ou' ? 'over' : '7'
+  await asPlayer(request, s.players.dana, 'answer', { questionId: q1.id, value })
+  await admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/lock`, { confirmEmpty: true })
+  await admin(request, 'PUT', `/api/admin/seasons/${s.seasonId}/questions/${q1.id}/correct`, { correct: value })
+  for (const q of before.trivia.questions.filter((x: { position: number }) => x.position !== 1)) {
+    await admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/questions/${q.id}/void`, {})
+  }
+  expect((await view(request, s)).trivia).toMatchObject({ triviaComplete: true, unpaidWinner: true, needsAdminDecision: true })
+  await login(page, s)
+
+  const results = step(page, 'results')
+  const decision = results.locator('.decision[data-quarter="TRIVIA"]')
+  await expect(decision).toContainText('Unpaid winner: Dana Reyes (Trivia, $10).')
+  await decision.getByLabel('Decision note for Trivia').fill('Dana settles up before payout.')
+  await decision.getByRole('button', { name: 'Save decision' }).click()
+  await expect(results.locator('.decision[data-quarter="TRIVIA"]')).toHaveCount(0)
+  await expect(results).toContainText('Dana settles up before payout.')
+  const after = await view(request, s)
+  expect(after.trivia).toMatchObject({ needsAdminDecision: false, decided: true })
+  expect(after.decisions.map((d: { quarter: string; note: string }) => [d.quarter, d.note])).toEqual([['TRIVIA', 'Dana settles up before payout.']])
+  await expect(page.locator('#audit li', { hasText: 'payout_decision' })).toContainText('TRIVIA')
+  // Players never see payout decisions.
+  const pv = await (await request.get('/api/player/view', { headers: { 'x-player-token': s.players.marcus } })).json()
+  expect(pv.audit.map((e: { action: string }) => e.action)).not.toContain('payout_decision')
+  expect(JSON.stringify(pv)).not.toContain('settles up')
+})
+
+test('the swap / custom question form keeps what was typed when a poll re-renders the page', async ({ page, request }) => {
+  const s = await reset(request)
+  await login(page, s)
+  const questions = step(page, 'questions')
+  await questions.getByRole('button', { name: 'Swap a question' }).click()
+  await questions.getByRole('button', { name: 'Swap question 2', exact: true }).click()
+  const pool = questions.locator('#swap-pool')
+  const third = await pool.locator('option').nth(2).getAttribute('value')
+  await pool.selectOption(third!)
+  await questions.locator('#custom-kind').selectOption('ou')
+  await questions.locator('#custom-extra').fill('7.5')
+  await questions.locator('#custom-prompt').fill('Touchdowns in the first half')
+
+  // Another player's claim changes the admin view; the next poll re-renders every step.
+  await asPlayer(request, s.players.marcus, 'claim', { quarter: 'Q3', row: 4, col: 4 })
+  await expect(step(page, 'lock')).toContainText('399 of 400 squares are empty', { timeout: 10_000 })
+
+  await expect(questions.locator('#custom-prompt')).toHaveValue('Touchdowns in the first half')
+  await expect(questions.locator('#custom-prompt')).toBeFocused()
+  await expect(questions.locator('#custom-extra')).toHaveValue('7.5')
+  await expect(questions.locator('#custom-kind')).toHaveValue('ou')
+  await expect(pool).toHaveValue(third!)
+
+  await questions.getByRole('button', { name: 'Use my question' }).click()
+  await expect(questions.locator('#custom-prompt')).toHaveCount(0)
+  const q2 = (await view(request, s)).trivia.questions.find((q: { position: number }) => q.position === 2)
+  expect(q2).toMatchObject({ prompt: 'Touchdowns in the first half', kind: 'ou', line: 7.5 })
 })

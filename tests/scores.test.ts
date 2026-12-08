@@ -225,6 +225,21 @@ describe('recordDecision', () => {
     expect(await auditRows(id, 'payout_decision')).toMatchObject([{ actor: 'admin', subject: 'FINAL', new: { note: 'Split among all players' } }])
   })
 
+  it('accepts the trivia prize as a decision subject (spec §13 unpaid trivia winner)', async () => {
+    const id = await season()
+    await recordDecision(t.db, id, 'TRIVIA', 'Ann pays at the party')
+    const rows = (await pool().query(`select quarter, note from payout_decisions where season_id = $1`, [id])).rows
+    expect(rows).toEqual([{ quarter: 'TRIVIA', note: 'Ann pays at the party' }])
+    expect(await auditRows(id, 'payout_decision')).toMatchObject([{ actor: 'admin', subject: 'TRIVIA', new: { note: 'Ann pays at the party' } }])
+  })
+
+  it('rejects anything that is not a quarter or TRIVIA', async () => {
+    const id = await season()
+    const err = await recordDecision(t.db, id, 'Q5' as never, 'x').then(() => null, (e) => e)
+    expect(err).toBeInstanceOf(GameError)
+    expect(err.code).toBe('INVALID')
+  })
+
   it('rejects an unknown season', async () => {
     const err = await recordDecision(t.db, 999999, 'FINAL', 'x').then(() => null, (e) => e)
     expect(err).toBeInstanceOf(GameError)

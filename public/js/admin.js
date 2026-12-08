@@ -7,7 +7,7 @@ import qrcode from '../vendor/qrcode.js'
 
 const POLL_MS = 5000
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'FINAL']
-const QNAME = { Q1: 'Q1', Q2: 'Q2', Q3: 'Q3', FINAL: 'Final' }
+const QNAME = { Q1: 'Q1', Q2: 'Q2', Q3: 'Q3', FINAL: 'Final', TRIVIA: 'Trivia' }
 const QLONG = { Q1: 'Q1', Q2: 'Q2 (halftime)', Q3: 'Q3', FINAL: 'Final' }
 const PAYS = [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['FINAL', 'Final'], ['TRIVIA', 'Trivia']]
 
@@ -18,7 +18,7 @@ const state = {
   setup: null, setupDirty: false, setupKey: '',
   selected: null, copied: false, playerError: '', adding: '',
   drafts: new Map(), notes: new Map(), score: null,
-  showQs: false, swapPos: null, toastTimer: 0,
+  showQs: false, swapPos: null, swap: null, toastTimer: 0,
 }
 
 // ---------- tiny DOM helper (same contract as player.js) ----------
@@ -259,7 +259,7 @@ function seasonFromHash() {
 function switchSeason(id) {
   Object.assign(state, {
     seasonId: id, view: null, raw: '', creating: false, setupDirty: false, setupKey: '', selected: null,
-    playerError: '', score: null, swapPos: null,
+    playerError: '', score: null, swapPos: null, swap: null,
   })
   state.drafts.clear(); state.notes.clear()
   history.replaceState(null, '', id ? `#season=${id}` : location.pathname)
@@ -687,14 +687,21 @@ function swapPanel(v, q) {
   if (!q) return null
   const tie = q.isTiebreak
   const pool = v.pool.filter((p) => (p.kind === 'num') === tie)
-  const pick = h('select', { class: 'in', id: 'swap-pool', 'data-k': 'swap-pool' }, pool.map((p) => h('option', { value: p.id, text: p.prompt })))
-  const kind = h('select', { class: 'in', id: 'custom-kind', 'data-k': 'custom-kind' },
+  // The form lives in state.swap so a poll that re-renders this step never loses what was typed or picked.
+  if (!state.swap || state.swap.pos !== q.position) state.swap = { pos: q.position, pool: '', kind: tie ? 'num' : 'mc', prompt: '', extra: '' }
+  const f = state.swap
+  const keep = (k) => (e) => { f[k] = e.target.value }
+  const pick = h('select', { class: 'in', id: 'swap-pool', 'data-k': 'swap-pool', onchange: keep('pool') }, pool.map((p) => h('option', { value: p.id, text: p.prompt })))
+  if (f.pool && pool.some((p) => String(p.id) === f.pool)) pick.value = f.pool
+  const kind = h('select', { class: 'in', id: 'custom-kind', 'data-k': 'custom-kind', onchange: keep('kind') },
     tie ? h('option', { value: 'num', text: 'Number (tie-break)' }) : [h('option', { value: 'mc', text: 'Multiple choice' }), h('option', { value: 'ou', text: 'Over / under' })])
-  const prompt = h('input', { class: 'in', id: 'custom-prompt', 'data-k': 'custom-prompt', maxlength: 200, placeholder: 'Question' })
-  const extra = h('textarea', { class: 'in', id: 'custom-extra', 'data-k': 'custom-extra', placeholder: 'Multiple choice: one option per line (2-5).\nOver / under: the line, e.g. 47.5' })
+  kind.value = f.kind
+  const prompt = h('input', { class: 'in', id: 'custom-prompt', 'data-k': 'custom-prompt', maxlength: 200, placeholder: 'Question', value: f.prompt, oninput: keep('prompt') })
+  const extra = h('textarea', { class: 'in', id: 'custom-extra', 'data-k': 'custom-extra', placeholder: 'Multiple choice: one option per line (2-5).\nOver / under: the line, e.g. 47.5', value: f.extra, oninput: keep('extra') })
   const swap = (source) => act(async () => {
     await api(`${base()}/questions/${q.position}/swap`, { method: 'POST', body: source })
     state.swapPos = null
+    state.swap = null
   })
   const custom = () => {
     const k = kind.value
@@ -712,7 +719,7 @@ function swapPanel(v, q) {
       h('button', { class: 'btn sm', type: 'button', text: 'Use this question', onclick: () => swap({ poolQuestionId: Number(pick.value) }) })),
     h('div', { class: 'f' }, h('label', { for: 'custom-prompt', text: 'Or write your own' }), kind, prompt, tie ? null : extra,
       h('button', { class: 'btn sm sec2', type: 'button', text: 'Use my question', onclick: custom })),
-    h('button', { class: 'btn sm sec2', type: 'button', text: 'Cancel', onclick: () => { state.swapPos = null; renderQuestions() } }))
+    h('button', { class: 'btn sm sec2', type: 'button', text: 'Cancel', onclick: () => { state.swapPos = null; state.swap = null; renderQuestions() } }))
 }
 
 // ---------- 4. lock ----------
@@ -798,7 +805,7 @@ function renderResults() {
   }
   const finalDone = v.results.find((r) => r.quarter === 'FINAL')?.complete
   fill(sec, scoreSection(v), triviaSection(v), payoutSection(v))
-  setStep('results', finalDone && v.trivia.triviaComplete && !v.results.some((r) => r.needsAdminDecision)
+  setStep('results', finalDone && v.trivia.triviaComplete && !v.trivia.needsAdminDecision && !v.results.some((r) => r.needsAdminDecision)
     ? { chip: 'Complete', chipClass: 'ok', done: true } : { chip: 'In play', chipClass: 'live', now: true })
 }
 
@@ -904,13 +911,9 @@ function triviaRow(q) {
 function leaderboard(v) {
   const lb = v.trivia.leaderboard
   if (!lb || !lb.length) return null
-  const winners = lb.filter((r) => r.winner)
-  const paid = new Map(v.players.map((p) => [p.id, p.paid]))
   return [
     h('h4', { text: 'Trivia leaderboard' }),
     lb.slice(0, 5).map((r) => h('div', { class: 'kv' }, h('span', { text: `${r.rank}. ${r.name}${r.winner ? ' (winner)' : ''}` }), h('b', { text: plural(r.points, 'pt') }))),
-    v.trivia.unpaidWinner ? h('div', { class: 'box bad' }, h('b', { text: `Unpaid winner: ${winners.filter((r) => !paid.get(r.id)).map((r) => r.name).join(', ')} (Trivia, ${money(v.trivia.prize)}).` }),
-      ' The game takes no action. Decide with the group whether to pay out anyway or pass the prize on; mark them paid above once settled.') : null,
   ]
 }
 
@@ -925,25 +928,33 @@ function payoutSection(v) {
     return h('div', { class: 'pay' }, h('div', { class: 'l', text: QNAME[r.quarter] }),
       h('div', { class: 'w' }, who, sub ? h('small', { text: sub }) : null), h('div', { class: 'm', text: money(r.complete && !r.winnerName && r.quarter !== 'FINAL' ? 0 : r.amount) }))
   })
-  const open = v.results.filter((r) => r.needsAdminDecision)
+  // Everything waiting on the admin: quarters (unpaid winner / unclaimed Final) and the trivia prize.
+  const open = v.results.filter((r) => r.needsAdminDecision).map((r) => ({
+    key: r.quarter, unpaid: r.unpaidWinner, winnerName: r.winnerName,
+    what: r.unpaidWinner ? `Unpaid winner: ${r.winnerName} (${QNAME[r.quarter]}, ${money(r.amount)}).`
+      : `${QNAME[r.quarter]}: the winning square is unclaimed and there is no later quarter to roll into (${money(r.amount)}).`,
+  }))
+  if (v.trivia.needsAdminDecision) {
+    const names = (v.trivia.leaderboard ?? []).filter((r) => r.winner && !players.get(r.id)?.paid).map((r) => r.name).join(', ')
+    open.push({ key: 'TRIVIA', unpaid: true, winnerName: names, what: `Unpaid winner: ${names} (Trivia, ${money(v.trivia.prize)}).` })
+  }
   return [
     h('h4', { text: 'Payout decisions' }),
     rows,
     h('div', { class: 'kv' }, h('span', { text: 'Trivia prize' }), h('b', { text: money(v.trivia.prize) })),
     open.map((r) => {
-      const note = state.notes.get(r.quarter) ?? ''
-      const what = r.unpaidWinner ? `Unpaid winner: ${r.winnerName} (${QNAME[r.quarter]}, ${money(r.amount)}).` : `${QNAME[r.quarter]}: the winning square is unclaimed and there is no later quarter to roll into (${money(r.amount)}).`
-      return h('div', { class: 'box bad decision', 'data-quarter': r.quarter },
-        h('b', { text: what }), ' The game takes no action. Decide: pay out anyway, or reassign, and note what you decided (logged).',
-        h('label', { for: `note-${r.quarter}`, text: `Decision note for ${QNAME[r.quarter]}` }),
-        h('textarea', { class: 'in', id: `note-${r.quarter}`, 'data-k': `note-${r.quarter}`, maxlength: 500, value: note, oninput: (e) => { state.notes.set(r.quarter, e.target.value) } }),
+      const note = state.notes.get(r.key) ?? ''
+      return h('div', { class: 'box bad decision', 'data-quarter': r.key },
+        h('b', { text: r.what }), ' The game takes no action. Decide: pay out anyway, or reassign, and note what you decided (logged).',
+        h('label', { for: `note-${r.key}`, text: `Decision note for ${QNAME[r.key]}` }),
+        h('textarea', { class: 'in', id: `note-${r.key}`, 'data-k': `note-${r.key}`, maxlength: 500, value: note, oninput: (e) => { state.notes.set(r.key, e.target.value) } }),
         h('div', { class: 'row', style: 'margin-top:8px' },
-          !r.unpaidWinner ? null : h('button', { class: 'btn sm sec2', type: 'button', text: 'Pay anyway', onclick: () => { state.notes.set(r.quarter, `Pay ${r.winnerName ?? 'out'} anyway. ${state.notes.get(r.quarter) ?? ''}`.trim()); renderResults() } }),
+          !r.unpaid ? null : h('button', { class: 'btn sm sec2', type: 'button', text: 'Pay anyway', onclick: () => { state.notes.set(r.key, `Pay ${r.winnerName || 'out'} anyway. ${state.notes.get(r.key) ?? ''}`.trim()); renderResults() } }),
           h('button', { class: 'btn sm', type: 'button', text: 'Save decision', onclick: async () => {
-            const text = (state.notes.get(r.quarter) ?? '').trim()
+            const text = (state.notes.get(r.key) ?? '').trim()
             if (!text) { toast('Write what you decided first.'); return }
-            const ok = await act(() => api(`${base()}/decisions`, { method: 'POST', body: { quarter: r.quarter, note: text } }))
-            if (ok) { state.notes.delete(r.quarter); renderResults() }
+            const ok = await act(() => api(`${base()}/decisions`, { method: 'POST', body: { quarter: r.key, note: text } }))
+            if (ok) { state.notes.delete(r.key); renderResults() }
           } })))
     }),
     v.decisions.length ? [h('h4', { text: 'Decisions recorded' }), v.decisions.map((d) => h('div', { class: 'kv' },
