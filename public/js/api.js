@@ -7,7 +7,7 @@ export const setToken = (t) => { try { localStorage.setItem(TOKEN_KEY, t) } catc
 export const clearToken = () => { try { localStorage.removeItem(TOKEN_KEY) } catch { /* ignore */ } }
 
 export class ApiError extends Error {
-  constructor(status, code, message) { super(message || code || `HTTP ${status}`); this.status = status; this.code = code }
+  constructor(status, code, message, data) { super(message || code || `HTTP ${status}`); this.status = status; this.code = code; this.data = data }
 }
 
 /** request('/api/player/view', { method, body, token }) -> parsed JSON, or throws ApiError. */
@@ -21,6 +21,6 @@ export async function request(path, opts = {}) {
   try { res = await fetch(path, init) } catch { throw new ApiError(0, 'NETWORK', 'No connection') }
   let data = null
   try { data = await res.json() } catch { /* empty or non-JSON body */ }
-  if (!res.ok) throw new ApiError(res.status, data?.error, data?.message)
+  if (!res.ok) throw new ApiError(res.status, data?.error, data?.message, data)
   return data
 }

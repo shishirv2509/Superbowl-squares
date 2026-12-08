@@ -1,10 +1,11 @@
 // E2E test harness ONLY (never deployed): serves public/ with the netlify.toml rewrites
-// (/p/* -> player.html, /api/* -> the API function) over the in-memory test database,
+// (/p/* -> player.html, /admin -> admin.html, /api/* -> the API function) over the in-memory test database,
 // plus /__test/* hooks so specs can seed a fresh season and act as the admin or another player.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { createApi } from '../../netlify/functions/api'
 import type { BlobStore } from '../../netlify/lib/teams'
 import { makeTestDb } from '../helpers/testdb'
@@ -31,7 +32,21 @@ function memStore(): BlobStore {
 const t = await makeTestDb()
 const blobs = memStore()
 await blobs.set('logos/SEA', new TextEncoder().encode(LOGO_SVG).buffer as ArrayBuffer, { metadata: { contentType: 'image/svg+xml' } })
-const rawApi = createApi({ db: t.db, env, blobs })
+// No network in tests: the NFL team list comes from the recorded ESPN fixture, and any team logo
+// download (a.espncdn.com) gets a small SVG badge.
+const TEAMS_FIXTURE = readFileSync(fileURLToPath(new URL('../fixtures/espn-teams.json', import.meta.url)), 'utf8')
+const fetchFn = (async (input: string | URL | Request) => {
+  const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+  if (url.hostname === 'site.api.espn.com' && url.pathname.endsWith('/nfl/teams')) {
+    return new Response(TEAMS_FIXTURE, { headers: { 'content-type': 'application/json' } })
+  }
+  if (url.hostname === 'a.espncdn.com') {
+    const abbr = (url.pathname.split('/').pop() ?? 'x').replace(/\.\w+$/, '').toUpperCase().slice(0, 3)
+    return new Response(LOGO_SVG.replace('SEA', abbr), { headers: { 'content-type': 'image/svg+xml' } })
+  }
+  return new Response('blocked in e2e', { status: 502 })
+}) as typeof fetch
+const rawApi = createApi({ db: t.db, env, blobs, fetchFn })
 // The in-memory PGlite server is ONE session. testdb.ts serialises pool.connect(), but db.sql
 // (pool.query) bypasses that, so e.g. the lookup_failures insert for a bad token could run inside
 // another request's open read-only snapshot and poison the session. Run API requests one at a time.
@@ -125,6 +140,7 @@ createServer(async (req, res) => {
       return send(res, r.status, new Uint8Array(await r.arrayBuffer()), out)
     }
     if (url.pathname.startsWith('/p/')) return serveFile(res, 'player.html')
+    if (url.pathname === '/admin') return serveFile(res, 'admin.html')
     return serveFile(res, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))
   } catch (err) {
     console.error('harness error', err)

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#002244">
+<title>Squares - Admin</title>
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/css/admin.css">
+<script type="module" src="/js/admin.js"></script>
+</head>
+<body class="admin">
+<div id="gate" class="center" role="status"><div class="big" aria-hidden="true">&#127944;</div><h1>Loading&hellip;</h1></div>
+
+<form id="login" class="center" hidden>
+  <div class="big" aria-hidden="true">&#128274;</div>
+  <h1>Squares admin</h1>
+  <p>Only the organizer can sign in here.</p>
+  <label class="f login-f"><span>Admin password</span>
+    <input class="in" id="password" type="password" name="password" autocomplete="current-password" required></label>
+  <div class="box bad" id="login-error" role="alert" hidden></div>
+  <button class="btn" id="login-btn" type="submit">Log in</button>
+</form>
+
+<div id="app" hidden>
+<header class="adm">
+  <h1>Super Bowl Squares - Admin</h1><p id="season-name"></p>
+  <div class="ov" id="ov" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="seasonbar">
+    <label for="season-select" class="sr">Season</label>
+    <select id="season-select"></select>
+    <button class="btn sm ghost" id="new-season" type="button">New season</button>
+    <button class="btn sm ghost" id="logout" type="button">Log out</button>
+  </div>
+</header>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div id="warnings" aria-live="polite"></div>
+
+<section class="step" id="step-setup"><h2><span class="no">1</span>1. Setup <span class="chip"></span></h2><div class="sec"></div></section>
+<section class="step" id="step-players"><h2><span class="no">2</span>2. Players and QR codes <span class="chip"></span></h2><div class="sec"></div></section>
+<section class="step" id="step-questions"><h2><span class="no">3</span>3. Questions <span class="chip"></span></h2><div class="sec"></div></section>
+<section class="step" id="step-lock"><h2><span class="no">4</span>4. Lock game <span class="chip"></span></h2><div class="sec"></div></section>
+<section class="step" id="step-results"><h2><span class="no">5</span>5. Results and payouts <span class="chip"></span></h2><div class="sec"></div></section>
+
+<section class="step log" id="step-audit"><h2>Audit log <span class="chip" id="audit-count"></span></h2><div class="sec"><div id="audit"></div></div></section>
+<div style="height:30px"></div>
+</div>
+
+<div id="sheet" hidden>
+  <div class="sheet-bg" id="sheet-bg"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <h3 id="sheet-title"></h3>
+    <div id="sheet-body"></div>
+    <div class="row"><button class="btn-s" id="sheet-cancel" type="button">Cancel</button><button class="btn-p" id="sheet-ok" type="button"></button></div>
+  </div>
+</div>
+</body>
+</html>
