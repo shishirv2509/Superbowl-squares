@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://postgres@localhost:54329/t} vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
