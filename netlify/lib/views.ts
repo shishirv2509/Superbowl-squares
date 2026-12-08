@@ -48,7 +48,7 @@ export type PlayerView = {
 }
 
 export type AdminView = {
-  season: SeasonInfo & { teams: { A: Team; B: Team }; buyInCents: number; payoutCents: Record<string, number>; autolockEnabled: boolean }
+  season: SeasonInfo & { teams: { A: Team; B: Team }; buyInCents: number; payoutCents: Record<string, number> }
   boards: ByQuarter<Board<Square & { playerId: number }>>
   players: { id: number; name: string; token: string; link: string; paid: boolean; squareCounts: ByQuarter<number> }[]
   trivia: {
@@ -246,7 +246,7 @@ export async function adminView(db: Db, seasonId: number): Promise<AdminView> {
     return {
       season: {
         ...c.season, teams: { A: c.teamA, B: c.teamB }, buyInCents: Number(c.s.buy_in_cents),
-        payoutCents: c.s.payout_cents, autolockEnabled: c.s.autolock_enabled,
+        payoutCents: c.s.payout_cents,
       },
       boards: byQuarter((q) => ({
         squares: c.squares.filter((x) => x.quarter === q)

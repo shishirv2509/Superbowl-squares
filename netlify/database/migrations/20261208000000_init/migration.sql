@@ -7,7 +7,6 @@ create table seasons (
   squares_per_player int not null check (squares_per_player > 0),
   buy_in_cents int not null check (buy_in_cents >= 0),
   payout_cents jsonb not null,
-  autolock_enabled boolean not null default true,
   locked_at timestamptz,
   created_at timestamptz not null default now()
 );

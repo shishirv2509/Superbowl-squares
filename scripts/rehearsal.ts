@@ -106,7 +106,7 @@ export async function runRehearsal(opts: RehearsalOptions = {}): Promise<Rehears
     const pool = t.db.pool as unknown as Pool
     const { id: seasonId } = await createSeason(db, {
       name: 'Rehearsal', teamA: TEAM_A, teamB: TEAM_B, kickoffAt: KICKOFF, squaresPerPlayer: 3,
-      buyInCents: 25000, payoutCents: PAYOUTS, autolockEnabled: false,
+      buyInCents: 25000, payoutCents: PAYOUTS,
     })
     await seedPool(db, KICKOFF.getUTCFullYear())
     const ids = new Map<string, number>()

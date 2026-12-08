@@ -13,7 +13,6 @@ export type SeasonInput = {
   squaresPerPlayer: number
   buyInCents: number
   payoutCents: Record<'Q1' | 'Q2' | 'Q3' | 'FINAL' | 'TRIVIA', number>
-  autolockEnabled?: boolean
 }
 export type SeasonPatch = Partial<SeasonInput>
 
@@ -25,7 +24,6 @@ const COLUMNS: Record<keyof SeasonInput, string> = {
   squaresPerPlayer: 'squares_per_player',
   buyInCents: 'buy_in_cents',
   payoutCents: 'payout_cents',
-  autolockEnabled: 'autolock_enabled',
 }
 
 const jsonKeys = new Set(['teamA', 'teamB', 'payoutCents'])
@@ -75,10 +73,10 @@ export async function createSeason(db: Db, input: SeasonInput): Promise<{ id: nu
   validateInput(input)
   return withTx(db, async (c) => {
     const { rows } = await c.query(
-      `insert into seasons (name, team_a, team_b, kickoff_at, squares_per_player, buy_in_cents, payout_cents, autolock_enabled)
-       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8) returning id`,
+      `insert into seasons (name, team_a, team_b, kickoff_at, squares_per_player, buy_in_cents, payout_cents)
+       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb) returning id`,
       [input.name.trim(), JSON.stringify(input.teamA), JSON.stringify(input.teamB), input.kickoffAt,
-        input.squaresPerPlayer, input.buyInCents, JSON.stringify(input.payoutCents), input.autolockEnabled ?? true])
+        input.squaresPerPlayer, input.buyInCents, JSON.stringify(input.payoutCents)])
     const id = Number(rows[0].id)
     for (const q of QUARTERS) await c.query(`insert into boards (season_id, quarter) values ($1, $2)`, [id, q])
     await audit(c, { seasonId: id, actor: 'admin', action: 'season.create', subject: input.name.trim(), new: input })
@@ -95,7 +93,10 @@ async function refuseTeamChangeAfterDraw(c: PoolClient, id: number, season: { te
   const changed = (next: Team | undefined, cur: Team) => next !== undefined && (next.key !== cur.key || next.name !== cur.name)
   if (!changed(patch.teamA, season.team_a) && !changed(patch.teamB, season.team_b)) return
   const { rows } = await c.query(`select 1 from season_questions where season_id = $1 limit 1`, [id])
-  if (rows.length) throw new GameError('CONFLICT', "Teams can't change after questions are drawn — redraw questions first")
+  if (rows.length) {
+    throw new GameError('CONFLICT',
+      "Teams can't change after questions are drawn, because the questions name the teams. Colors and logos can still change. To use different teams, start a new season.")
+  }
 }
 
 export async function updateSeason(db: Db, id: number, patch: SeasonPatch): Promise<{ warnings: string[] }> {
@@ -114,7 +115,7 @@ export async function updateSeason(db: Db, id: number, patch: SeasonPatch): Prom
     const previous: Record<string, unknown> = {
       name: season.name, teamA: season.team_a, teamB: season.team_b, kickoffAt: season.kickoff_at,
       squaresPerPlayer: season.squares_per_player, buyInCents: season.buy_in_cents,
-      payoutCents: season.payout_cents, autolockEnabled: season.autolock_enabled,
+      payoutCents: season.payout_cents,
     }
     await audit(c, {
       seasonId: id, actor: 'admin', action: 'season.update',
@@ -184,10 +185,10 @@ export async function copySeason(db: Db, fromSeasonId: number, name: string): Pr
   return withTx(db, async (c) => {
     const src = await lockSeason(c, fromSeasonId)
     const { rows } = await c.query(
-      `insert into seasons (name, team_a, team_b, kickoff_at, squares_per_player, buy_in_cents, payout_cents, autolock_enabled)
-       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8) returning id`,
+      `insert into seasons (name, team_a, team_b, kickoff_at, squares_per_player, buy_in_cents, payout_cents)
+       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb) returning id`,
       [name.trim(), JSON.stringify(src.team_a), JSON.stringify(src.team_b), src.kickoff_at, src.squares_per_player,
-        src.buy_in_cents, JSON.stringify(src.payout_cents), src.autolock_enabled])
+        src.buy_in_cents, JSON.stringify(src.payout_cents)])
     const id = Number(rows[0].id)
     for (const q of QUARTERS) await c.query(`insert into boards (season_id, quarter) values ($1, $2)`, [id, q])
     const names = await c.query(`select name, name_key from players where season_id = $1 order by id`, [fromSeasonId])

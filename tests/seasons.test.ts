@@ -64,7 +64,7 @@ describe('seasons', () => {
       const err = await updateSeason(t.db, id, patch).then(() => null, (e) => e)
       expect(err).toBeInstanceOf(GameError)
       expect(err.code).toBe('CONFLICT')
-      expect(err.message).toBe("Teams can't change after questions are drawn — redraw questions first")
+      expect(err.message).toBe("Teams can't change after questions are drawn, because the questions name the teams. Colors and logos can still change. To use different teams, start a new season.")
     }
     await conflict({ teamA: team('d') }) // different key
     await conflict({ teamB: { ...team('b'), name: 'Renamed' } }) // same key, new name

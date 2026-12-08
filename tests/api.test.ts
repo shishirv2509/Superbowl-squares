@@ -236,7 +236,7 @@ describe('request validation', () => {
     const b = seasonBody()
     const swap = await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: b.teamB, teamB: b.teamA } })
     expect(swap.status).toBe(409)
-    expect(swap.json).toEqual({ error: 'CONFLICT', message: "Teams can't change after questions are drawn — redraw questions first" })
+    expect(swap.json).toEqual({ error: 'CONFLICT', message: "Teams can't change after questions are drawn, because the questions name the teams. Colors and logos can still change. To use different teams, start a new season." })
     const recolor = await call('PATCH', `/api/admin/seasons/${id}`, { cookie, body: { teamA: { ...b.teamA, color: '#111111' }, teamB: b.teamB } })
     expect(recolor.status).toBe(200)
     expect((await call('GET', `/api/admin/seasons/${id}`, { cookie })).json.season.teams.A.color).toBe('#111111')

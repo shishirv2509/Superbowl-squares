@@ -1,7 +1,6 @@
 import { getDatabase } from '@netlify/database'
 import type { Config } from '@netlify/functions'
 import type { PoolClient } from 'pg'
-import { runAutoLock } from '../lib/lock'
 import { recordFeedScores } from '../lib/scores'
 import { espnFeed } from '../lib/scorefeed/espn'
 import type { ScoreFeed } from '../lib/scorefeed/types'
@@ -29,14 +28,13 @@ async function pollableSeasons(db: Db, now: Date): Promise<SeasonRow[]> {
   }
 }
 
-/** One scheduled run: auto-lock, then pull scores for every season that has started (or is about to) and is not finished. */
+/**
+ * One scheduled run: pull scores for every season whose game has started (or is about to) and is not
+ * finished. It never locks anything: locking is manual only (the admin presses Lock). Polling depends
+ * only on the kickoff time, not on the lock; scores stored before the lock simply have no winner until
+ * the lock draws the numbers.
+ */
 export async function runTick(db: Db, now: Date, feed: ScoreFeed): Promise<void> {
-  try {
-    await runAutoLock(db, now)
-  } catch (err) {
-    console.error('tick: auto-lock failed', err)
-  }
-
   let seasons: SeasonRow[]
   try {
     seasons = await pollableSeasons(db, now)

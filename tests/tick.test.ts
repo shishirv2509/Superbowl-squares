@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Pool } from 'pg'
 import { makeTestDb } from './helpers/testdb'
 import { createSeason } from '../netlify/lib/seasons'
+import { lockGame } from '../netlify/lib/lock'
 import { runTick, config } from '../netlify/functions/tick'
 import type { FeedSnapshot, ScoreFeed } from '../netlify/lib/scorefeed/types'
 
@@ -11,10 +12,10 @@ const team = (k: string) => ({ key: k, name: k, abbr: k, color: '#000', color2: 
 const NOW = new Date('2099-02-14T23:00:00Z')
 const min = (n: number) => new Date(NOW.getTime() + n * 60_000)
 
-async function season(teamA: string, teamB: string, kickoffAt: Date, autolockEnabled = false) {
+async function season(teamA: string, teamB: string, kickoffAt: Date) {
   const { id } = await createSeason(t.db, {
     name: `${teamA}-${teamB}`, teamA: team(teamA), teamB: team(teamB), kickoffAt, squaresPerPlayer: 5, buyInCents: 2000,
-    payoutCents: { Q1: 10000, Q2: 20000, Q3: 10000, FINAL: 40000, TRIVIA: 20000 }, autolockEnabled,
+    payoutCents: { Q1: 10000, Q2: 20000, Q3: 10000, FINAL: 40000, TRIVIA: 20000 },
   })
   return id
 }
@@ -85,31 +86,22 @@ describe('runTick', () => {
     expect((await scoreRows(second)).length).toBe(4)
   })
 
-  it('still polls when auto-lock throws', async () => {
-    const id = await season('LKA', 'LKB', min(-5), true)
-    const spy = vi.spyOn(pool(), 'connect')
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    spy.mockRejectedValueOnce(new Error('db blip'))
-    await runTick(t.db, NOW, feedOf(async (a) => (a === 'LKA' ? final : null)))
-    spy.mockRestore()
-    log.mockRestore()
+  it('never locks a season, even long past kickoff; polling still works and a manual lock settles winners', async () => {
+    const id = await season('NLA', 'NLB', min(-60))
+    const feed = feedOf(async (a) => (a === 'NLA' ? final : null))
+    await runTick(t.db, NOW, feed)
+    await runTick(t.db, min(120), feed)
+    const locked = async () => (await pool().query(`select locked_at from seasons where id = $1`, [id])).rows[0].locked_at
+    expect(await locked()).toBeNull()
+    expect(await auditN(id, 'lock')).toBe(0)
+    expect((await scoreRows(id)).length).toBe(4) // polled although not locked
+  })
+
+  it('still polls a season the admin locked manually', async () => {
+    const id = await season('MLA', 'MLB', min(-5))
+    await lockGame(t.db, id, 'admin')
+    await runTick(t.db, NOW, feedOf(async (a) => (a === 'MLA' ? final : null)))
     expect((await scoreRows(id)).length).toBe(4)
-  })
-
-  it('auto-locks a due season', async () => {
-    const id = await season('ALA', 'ALB', min(-1), true)
-    await runTick(t.db, NOW, feedOf(async () => null))
-    const { rows } = await pool().query(`select locked_at from seasons where id = $1`, [id])
-    expect(rows[0].locked_at).not.toBeNull()
-  })
-
-  it('auto-locks 30 minutes before kickoff, not earlier (final review C3)', async () => {
-    const due = await season('LDA', 'LDB', min(30), true)
-    const early = await season('LEA', 'LEB', min(31), true)
-    await runTick(t.db, NOW, feedOf(async () => null))
-    const locked = async (id: number) => (await pool().query(`select locked_at from seasons where id = $1`, [id])).rows[0].locked_at
-    expect(await locked(due)).not.toBeNull()
-    expect(await locked(early)).toBeNull()
   })
 
   it('two simultaneous ticks leave one set of rows and no spurious audit entries', async () => {

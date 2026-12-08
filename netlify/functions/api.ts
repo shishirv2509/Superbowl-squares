@@ -86,7 +86,6 @@ const SEASON_FIELDS: { [K in keyof SeasonInput]-?: (v: unknown) => SeasonInput[K
     }
     return out
   },
-  autolockEnabled: (v) => bool(v, 'autolockEnabled'),
 }
 
 function seasonFields(body: Body, partial: true): SeasonPatch
@@ -96,7 +95,7 @@ function seasonFields(body: Body, partial: boolean): SeasonPatch {
   for (const k of Object.keys(body)) if (!(k in SEASON_FIELDS)) invalid(`Unknown field ${k}`)
   for (const [k, parse] of Object.entries(SEASON_FIELDS)) {
     if (body[k] === undefined) {
-      if (!partial && k !== 'autolockEnabled') invalid(`${k} is required`)
+      if (!partial) invalid(`${k} is required`)
       continue
     }
     out[k] = (parse as (v: unknown) => unknown)(body[k])

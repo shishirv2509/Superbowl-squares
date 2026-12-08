@@ -91,7 +91,7 @@ async function resetSeason(opts: { trivia?: boolean; squaresPerPlayer?: number }
     teamA: { key: 'SEA', name: 'Seahawks', abbr: 'SEA', color: '#002244', color2: '#69be28', logoKey: 'logos/SEA' },
     teamB: { key: 'KC', name: 'Chiefs', abbr: 'KC', color: '#e31837', color2: '#ffb81c', logoKey: null },
     kickoffAt: '2027-02-14T23:30:00Z', squaresPerPlayer: opts.squaresPerPlayer ?? 5, buyInCents: 2000,
-    payoutCents: { Q1: 1000, Q2: 1000, Q3: 1000, FINAL: 2000, TRIVIA: 1000 }, autolockEnabled: false,
+    payoutCents: { Q1: 1000, Q2: 1000, Q3: 1000, FINAL: 2000, TRIVIA: 1000 },
   }), 'create season')
   const id = r.json.id as number
   const players: Record<string, string> = {}
