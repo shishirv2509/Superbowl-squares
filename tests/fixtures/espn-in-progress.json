@@ -1,0 +1,60 @@
+{
+  "_note": "Trimmed from a real ESPN NFL scoreboard payload (site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard). DAL @ SEA, 2nd period in progress (the 2nd linescore is still running).",
+  "events": [
+    {
+      "shortName": "DAL @ SEA",
+      "status": {
+        "period": 2,
+        "displayClock": "3:29",
+        "type": {
+          "name": "STATUS_IN_PROGRESS",
+          "completed": false
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "27",
+              "linescores": [
+                {
+                  "value": 14.0,
+                  "displayValue": "14",
+                  "period": 1
+                },
+                {
+                  "value": 13.0,
+                  "displayValue": "13",
+                  "period": 2
+                }
+              ],
+              "team": {
+                "abbreviation": "SEA"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "10",
+              "linescores": [
+                {
+                  "value": 10.0,
+                  "displayValue": "10",
+                  "period": 1
+                },
+                {
+                  "value": 0.0,
+                  "displayValue": "0",
+                  "period": 2
+                }
+              ],
+              "team": {
+                "abbreviation": "DAL"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

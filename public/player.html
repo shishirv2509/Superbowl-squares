@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<title>Squares</title>
+<link rel="stylesheet" href="/css/theme.css">
+<script type="module" src="/js/player.js"></script>
+</head>
+<body>
+<div id="gate" class="center" role="status"><div class="big" aria-hidden="true">&#127944;</div><h1>Loading your board&hellip;</h1></div>
+
+<div id="app" hidden>
+<header class="top"><div class="bar"></div>
+  <div class="score">
+    <div class="tm a"><span class="logo-slot"></span><span class="name"></span></div>
+    <div class="mid">
+      <div class="pts" aria-label="Score"><span class="ab" id="abA"></span><span id="sa">0</span><i>-</i><span id="sb">0</span><span class="ab" id="abB"></span></div>
+      <div class="clock" id="clock"></div>
+      <div class="me" data-testid="me"></div>
+    </div>
+    <div class="tm b"><span class="logo-slot"></span><span class="name"></span></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="sq" class="on" aria-selected="true">Squares</button>
+    <button role="tab" data-tab="tr" aria-selected="false">Trivia</button>
+    <button role="tab" data-tab="wi" aria-selected="false">Winners</button>
+  </nav>
+</header>
+
+<div id="banner"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<section class="panel on" id="p-sq" role="tabpanel">
+  <div class="seg" id="seg"></div>
+  <div class="meta"><span id="metaL"></span><span id="metaR"></span></div>
+  <div class="axis"><span class="tb" id="axisB"></span><span class="ta" id="axisA"></span></div>
+  <div class="boardwrap"><table class="board" id="board"></table></div>
+  <div class="hint">Scroll the board sideways. Row and column labels stay pinned.</div>
+  <div class="legend"><span><i class="l-open"></i>Open</span><span><i class="l-mine"></i>Mine</span><span><i class="l-oth"></i>Taken</span><span><i class="l-win"></i>Winner</span></div>
+  <div style="height:24px"></div>
+</section>
+
+<section class="panel" id="p-tr" role="tabpanel">
+  <div class="prog"><h2>Trivia sheet</h2><span class="chip" id="chip"></span></div>
+  <div class="track"><i id="track"></i></div>
+  <div class="saved" id="saved"></div>
+  <div id="qs"></div>
+  <div id="lbd"></div>
+  <div class="sticky" id="todo" hidden><div></div></div>
+</section>
+
+<section class="panel" id="p-wi" role="tabpanel">
+  <div class="card" id="winlist"></div>
+  <div class="pot" id="pot"></div>
+  <div style="height:24px"></div>
+</section>
+
+<div id="sheet" hidden>
+  <div class="sheet-bg" id="sheet-bg"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <span class="tag" id="sheet-tag"></span>
+    <h3 id="sheet-title"></h3>
+    <p id="sheet-text"></p>
+    <div class="row"><button class="btn-s" id="sheet-cancel">Cancel</button><button class="btn-p" id="sheet-ok"></button></div>
+  </div>
+</div>
+</div>
+</body>
+</html>

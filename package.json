@@ -1,0 +1,31 @@
+{
+  "name": "superbowl-squares",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.12.2"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://postgres@localhost:54329/t} vitest run",
+    "typecheck": "tsc --noEmit",
+    "rehearsal": "tsx scripts/rehearsal.ts",
+    "test:e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/database": "^2.0.4",
+    "@netlify/functions": "^6.2.0"
+  },
+  "devDependencies": {
+    "@netlify/database-dev": "^1.0.2",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "jsqr": "^1.4.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
