@@ -55,7 +55,7 @@ If a preview also fails, stop and report the exact error and deploy log URL to N
 On the FIRST deploy (the preview, if you made one, otherwise the first production deploy) run the `/api/player/view` curl smoke test from Post-deploy verification step 2 against that deploy's URL straight away. The API is routed only by the function's own `config.path: '/api/*'` (there is deliberately no `/api/*` redirect in `netlify.toml`); a 404 HTML page instead of the JSON `{"error":"NOT_FOUND",...}` means routing is wrong.
 
 Notes:
-- The scheduled function (`tick`, every minute) runs on production deploys only. A preview deploy will not auto-lock or poll scores.
+- The scheduled function (`tick`, every minute) runs on production deploys only. A preview deploy will not poll scores. (Nothing ever locks a game automatically; see Game-day checklist.)
 - A deploy preview gets its own database branch forked from production data, and preview URLs are public. Do not use a preview for a real game.
 - Never edit, rename or delete an applied migration; add a new one instead.
 - Env vars set after a deploy only apply to the next deploy: redeploy after changing them.
@@ -88,9 +88,9 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
    - Logs and metrics > Functions: `api` and `tick` are both listed. Under `tick`, a "Scheduled" badge and an invocation roughly every minute (production deploys only). Open its log; each run should finish without errors (a quiet run logs nothing).
    - Database: the site shows a Netlify Database with the tables from the migration.
    - Blobs: a `logos` store appears after the first logo upload.
-5. One end-to-end pass: in `/admin` create a throwaway season named `TEST auto-lock` with kickoff about 32 minutes ahead and auto-lock on (auto-lock fires 30 minutes before kickoff), add a player, open the player link on a phone, claim a square, wait for auto-lock (the board numbers appear). Then delete nothing: just do not reuse that season for the real game, or create the real season fresh.
+5. One end-to-end pass: in `/admin` create a throwaway season named `TEST lock`, add a player, open the player link on a phone, claim a square, then press Lock in `/admin` (the board numbers appear on the phone within a few seconds). Then delete nothing: just do not reuse that season for the real game, or create the real season fresh.
 
-   Rule for every rehearsal or throwaway season in production: name it starting with `TEST`, and either turn auto-lock off or set the kickoff far in the future (this check above is the one deliberate exception). Otherwise the minute tick will lock it and poll ESPN for it.
+   Rule for every rehearsal or throwaway season in production: name it starting with `TEST` and set its kickoff far in the future, so the minute tick does not poll ESPN for it. (Nothing locks a season automatically.)
 6. Optionally run the local rehearsal (`npm run rehearsal`; it uses pinned numbers and claims, so the output is identical every run, and `npm run rehearsal -- --random` uses the real random draw instead). Expected output:
    ```
    Quarter results
@@ -119,12 +119,12 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
 
 ## Game-day checklist
 
-- [ ] Two weeks ahead: pick any regular-season game and confirm the feed works. Create a throwaway season for those two teams (team abbreviations must match ESPN's, e.g. KC, LAR), named `TEST feed`, with auto-lock off or the kickoff far in the future (the manual poll below ignores the kickoff), then, during or just after that game, ask the API to poll once and confirm scores appear (log in first, see Post-deploy verification step 2):
+- [ ] Two weeks ahead: pick any regular-season game and confirm the feed works. Create a throwaway season for those two teams (team abbreviations must match ESPN's, e.g. KC, LAR), named `TEST feed`, with the kickoff far in the future (the manual poll below ignores the kickoff), then, during or just after that game, ask the API to poll once and confirm scores appear (log in first, see Post-deploy verification step 2):
   ```bash
   curl -s -b /tmp/sq.jar -X POST "$SITE/api/admin/seasons/<season id>/poll"   # {"changedQuarters":["Q1",...]} when the feed matched the game
   ```
   An empty `changedQuarters` before any quarter has ended is normal; an error or a never-changing result during a live game means the team abbreviations or the feed need attention. Ignore the throwaway season afterwards.
-- [ ] Decide the lock time. Either leave auto-lock on (locks 30 minutes before kickoff, by the next minute tick) or lock manually. If you are not relying on auto-lock, lock yourself before the anthem and the coin toss: some trivia questions settle then. The kickoff time must be right, in the correct time zone.
+- [ ] Lock manually before the anthem and coin toss; there is no auto-lock. Some trivia questions settle then, so answers must be frozen first. Nothing locks the game if you forget. The kickoff time is informational for players and starts score polling 15 minutes before it, so it must still be right, in the correct time zone.
 - [ ] Before lock: check players x cap = 100 and everyone who should be in has a working link. Squares left empty can be confirmed at manual lock; they simply cannot win (their quarter's prize rolls over).
 - [ ] At lock: see below.
 - [ ] During the game: scores should arrive from ESPN automatically within about a minute of each quarter ending. If a quarter has no score a few minutes after it ended, enter it manually.
@@ -133,7 +133,7 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
 
 ### What happens at lock
 
-Locking is one-time and atomic. It records the lock time, draws random row and column numbers for each of the four boards, and writes an audit entry. From then on claims, releases and trivia answers are rejected, players see the numbers and everyone's answers, and the season cannot be edited. A second lock (manual or automatic) does nothing. Auto-lock is performed by the scheduled tick for seasons with auto-lock enabled once kickoff is 30 minutes or less away (`AUTO_LOCK_LEAD_MINUTES` in `netlify/lib/lock.ts`), so pre-game trivia (anthem length, coin toss) is frozen before it is known. Manual lock warns about empty squares and needs confirmation.
+Locking is one-time and atomic. It records the lock time, draws random row and column numbers for each of the four boards, and writes an audit entry. From then on claims, releases and trivia answers are rejected, players see the numbers and everyone's answers, and the season cannot be edited. A second lock does nothing. Locking is manual only: the scheduled tick never locks a season, whatever the kickoff time. Manual lock warns about empty squares and needs confirmation.
 
 ### Scores
 
@@ -155,7 +155,7 @@ If a player loses their link or it leaks: admin page, find the player, the playe
 ## Known limits
 
 - The ESPN scoreboard (`site.api.espn.com`) is an unofficial feed: it can change or be down. Manual score entry is the supported fallback.
-- The scheduled function runs on production deploys only, at most once a minute. Auto-lock can therefore be up to a minute after the 30-minutes-before-kickoff mark, and scores up to a minute after a quarter ends.
+- The scheduled function runs on production deploys only, at most once a minute. Scores can therefore arrive up to a minute after a quarter ends.
 - Overtime: the final score includes overtime; a quarter-winner is never recorded for overtime periods separately.
 - The app tracks money; it does not move it.
 - Netlify Database costs credits while active, and each deploy preview uses a database branch.

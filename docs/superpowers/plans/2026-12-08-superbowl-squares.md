@@ -1,5 +1,7 @@
 # Super Bowl Squares Implementation Plan
 
+> **Superseded detail (owner decision, 2026-12-08):** the kickoff auto-lock described in Tasks 6 and 9 below was removed end to end (no `autolock_enabled` column, no `autoLockDue`/`runAutoLock`, the tick never locks). Locking is manual only. The mentions below are kept as the historical plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the invite-only, phone-first Super Bowl squares + trivia game described in the spec, hosted on Netlify.

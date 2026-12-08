@@ -76,7 +76,7 @@ Chosen after discussion with the owner: D. Alternatives for the database (Neon d
 Fields, all editable until the lock:
 
 - Season name/year; **Team A** and **Team B** names (the owner changes these every year) and which team is across the top vs down the side.
-- **Kickoff time** (with timezone) — used for the safety auto-lock.
+- **Kickoff time** (with timezone) — shown to players and used for the score-polling window. It never locks the game.
 - **Squares per player per quarter** (integer). The cap applies **to each quarter's board separately**: with a cap of 5, a player takes 5 squares on each of the four boards (20 in all). The owner sets this; example: 20 players × 5 = 100 squares per board. The UI warns if players × cap < 100 (boards will have empty squares) or > 100 (not everyone can fill their quota).
 - **Money** (display only): buy-in per player, payout for each of Q1, Q2 (halftime), Q3, Final, trivia prize. The game shows the pot and whether payouts add up.
 - **Trivia**: pick 20 questions (see §11).
@@ -95,7 +95,7 @@ A new season can copy the previous season's player list and settings. Old season
 
 ## 10. Locking
 
-- The admin presses **Lock game**. The admin can also set the kickoff auto-lock: a Scheduled Function locks the game if it is not locked by kickoff **[My call]**; the admin can disable it. The check runs once a minute, so the lock may be up to a minute late, which is acceptable. It reads the kickoff time and the disable flag from the database on each run, so editing either takes effect immediately; times are stored in UTC and shown in the admin's timezone.
+- The admin presses **Lock game**. Locking is manual only **[Owner decision, 2026-12-08: supersedes the earlier optional kickoff lock]**: nothing locks the game automatically, and the admin must lock before the anthem and coin toss (some trivia questions settle then). The admin page warns about this.
 - **[My call]** The lock never refuses because boards are not full: the admin gets a warning listing the empty squares and confirms. Empty squares stay empty; they are not assigned to anyone.
 - Lock is one atomic server step: set `locked_at`, draw the four boards' numbers. After `locked_at`, every write endpoint for squares and answers rejects with a "game locked" error. This is enforced in the server and database, not only in the UI.
 - Locked state is clearly shown to players: a banner "🔒 Game locked at 6:25 PM", the boards with numbers and everyone's squares, and the full trivia sheet. **[My call]** After the lock, all players' trivia answers become visible to everyone (transparency); before the lock a player sees only their own.
@@ -143,7 +143,7 @@ A new season can copy the previous season's player list and settings. Old season
 ## 15. Architecture and data (guidance, not a prescription)
 
 - Static front end (plain HTML/JS, mobile first) served by Netlify. Two views: player (`/p/<token>`) and admin (`/admin`).
-- Netlify Functions (TypeScript) for the API; a Scheduled Function for score polling and the kickoff auto-lock.
+- Netlify Functions (TypeScript) for the API; a Scheduled Function for score polling (it never locks a season).
 - Tables, roughly: `seasons`, `players` (token), `boards` (season, quarter, row_numbers, col_numbers), `squares` (board, row, col, player; UNIQUE(board,row,col)), `questions` (pool), `season_questions`, `answers` (player, question; UNIQUE), `results` (correct answer per season question), `scores` (per quarter), `audit_log`, `payouts`.
 - The admin QR is generated client-side from the player link.
 - Local dev with `netlify dev`; tests use an in-memory database per Netlify's testing guidance.

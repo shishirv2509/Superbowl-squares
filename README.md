@@ -9,7 +9,7 @@ Operations and deployment: [docs/runbook.md](docs/runbook.md)
 
 - Admin-only player list; each player gets a private link (`/p/<token>`), no passwords and no sign-up.
 - Four boards (Q1, Q2, Q3, Final), first come first served, with a per-player square cap.
-- Lock (manual, or automatic 30 minutes before kickoff so pre-game trivia such as the coin toss is frozen in time) draws every board's row and column numbers at random, once, and freezes squares and trivia answers.
+- Lock (manual only: the admin presses Lock, before the anthem and coin toss; there is no auto-lock) draws every board's row and column numbers at random, once, and freezes squares and trivia answers.
 - Winners computed from the quarter and final scores. Scores come from ESPN's scoreboard feed, with a manual entry fallback.
 - Unclaimed Q1-Q3 prizes roll into the next quarter; an unclaimed Final is flagged for the admin to decide.
 - 20 scored trivia questions plus a numeric tie-break, drawn from a starter pool the admin can swap or void.
@@ -19,7 +19,7 @@ Operations and deployment: [docs/runbook.md](docs/runbook.md)
 
 ## How it works
 
-Admin (`/admin`, password login): create the season (teams, kickoff, squares per player, buy-in, payouts), add players and share their links, load and draw trivia, mark players paid, lock (or let auto-lock fire 30 minutes before kickoff), watch scores arrive, enter the trivia answers, and record decisions for flagged payouts.
+Admin (`/admin`, password login): create the season (teams, kickoff, squares per player, buy-in, payouts), add players and share their links, load and draw trivia, mark players paid, lock the game before the anthem and coin toss (nothing locks it automatically), watch scores arrive, enter the trivia answers, and record decisions for flagged payouts.
 
 Players (`/p/<token>`): see the boards and claim or release squares until the lock, answer trivia until the lock, then follow live results, the trivia leaderboard and payouts.
 
@@ -27,7 +27,7 @@ Players (`/p/<token>`): see the boards and claim or release squares until the lo
 
 - Static HTML/CSS/JS in `public/` (no build step), routed by `netlify.toml`: `/p/*` serves the player page, `/admin` the admin page. The API function claims `/api/*` itself through its `config.path` (no redirect rule). `netlify.toml` also sets security headers (Content-Security-Policy, nosniff, no referrer) for every path.
 - `netlify/functions/api.ts`: the JSON API (admin cookie session; player token in the `x-player-token` header).
-- `netlify/functions/tick.ts`: a scheduled function (every minute) that runs auto-lock and polls ESPN for seasons whose game is about to start or in progress.
+- `netlify/functions/tick.ts`: a scheduled function (every minute) that polls ESPN for seasons whose game is about to start or in progress. It never locks a season.
 - `netlify/lib/`: the services (seasons, squares, lock, trivia, scores, views, auth) and pure rules in `netlify/lib/rules/`.
 - Netlify Database (Postgres) for all game state; schema in `netlify/database/migrations/`, applied by Netlify on deploy.
 - Netlify Blobs (`logos` store) for team logos.
@@ -61,7 +61,7 @@ Database connection and Blobs are configured automatically by Netlify. Set the v
 - After the lock no square or answer can change; the API rejects it.
 - Trivia answers stay hidden from other players until the lock, and players do not see the correct answers before the lock either.
 - Every admin action and every score correction is written to an audit log visible to the admin.
-- Player tokens are unguessable (128-bit), lookups are rate-limited, and admin login attempts are rate-limited.
+- Player tokens are unguessable (128-bit), failed lookups are rate-limited (valid links always work), and admin login attempts are rate-limited.
 - A manual score always beats the feed; the feed can never overwrite one.
 
 ## Known limits
