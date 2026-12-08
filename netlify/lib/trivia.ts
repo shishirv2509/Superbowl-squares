@@ -52,12 +52,42 @@ async function insertQuestion(
   )
 }
 
+const AUTO_KEYS = ['WINNER', 'HALFTIME_LEADER', 'TOTAL_OU', 'MARGIN_BAND']
+
 function validateCustom(q: PoolQuestion): void {
-  if (!q.prompt?.trim()) throw new GameError('INVALID', 'Question prompt required')
-  if (q.kind === 'ou' && !(typeof q.line === 'number' && Math.abs(q.line % 1) === 0.5))
-    throw new GameError('INVALID', 'Over/under line must end in .5')
-  if (q.kind === 'mc' && !(Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 5))
-    throw new GameError('INVALID', 'Multiple choice needs 2-5 options')
+  const bad = (m: string): never => { throw new GameError('INVALID', m) }
+  if (!q || typeof q.prompt !== 'string' || !q.prompt.trim()) bad('Question prompt required')
+  if (q.kind !== 'mc' && q.kind !== 'ou' && q.kind !== 'num') bad('Unknown question kind')
+  if (q.kind === 'ou') {
+    if (!(typeof q.line === 'number' && Math.abs(q.line % 1) === 0.5)) bad('Over/under line must end in .5')
+  }
+  if (q.kind !== 'mc' && q.options != null) bad('Only multiple choice questions have options')
+  let opts: Record<string, unknown>[] = []
+  if (q.kind === 'mc') {
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 5) bad('Multiple choice needs 2-5 options')
+    opts = q.options as Record<string, unknown>[]
+    const keys = new Set<string>()
+    for (const o of opts) {
+      const key = o && typeof o.key === 'string' ? o.key.trim() : ''
+      if (!key) bad('Every option needs a key')
+      if (keys.has(key)) bad('Option keys must be unique')
+      keys.add(key)
+      if (typeof o.label !== 'string' || !o.label.trim()) bad('Every option needs a label')
+    }
+  }
+  if (q.autoKey === undefined || q.autoKey === null) return
+  if (!AUTO_KEYS.includes(q.autoKey)) bad('Unknown auto key')
+  if (q.autoKey === 'TOTAL_OU' && q.kind !== 'ou') bad('TOTAL_OU needs an over/under question')
+  if (q.autoKey !== 'TOTAL_OU' && q.kind !== 'mc') bad(`${q.autoKey} needs a multiple choice question`)
+  if (q.autoKey === 'WINNER' || q.autoKey === 'HALFTIME_LEADER') {
+    const keys = opts.map((o) => o.key).sort().join(',')
+    if (keys !== 'A,B') bad(`${q.autoKey} options must be keyed exactly A and B`)
+  }
+  if (q.autoKey === 'MARGIN_BAND') {
+    for (const o of opts) {
+      if (typeof o.min !== 'number' || !(o.max === null || typeof o.max === 'number')) bad('MARGIN_BAND options need numeric min and max (max may be null)')
+    }
+  }
 }
 
 async function seasonOpen(c: PoolClient, seasonId: number) {

@@ -87,6 +87,42 @@ describe('swapQuestion', () => {
   })
 })
 
+describe('swapQuestion custom validation', () => {
+  const opts = (...keys: string[]) => keys.map((key) => ({ key, label: `L${key}` }))
+  const band = [{ key: 'b1', label: 'Low', min: 1, max: 7 }, { key: 'b2', label: 'High', min: 8, max: null }]
+  const bad: [string, unknown][] = [
+    ['unknown kind', { kind: 'text', prompt: 'P', options: null }],
+    ['mc option missing key', { kind: 'mc', prompt: 'P', options: [{ label: 'x' }, { key: 'b', label: 'y' }] }],
+    ['mc duplicate keys', { kind: 'mc', prompt: 'P', options: opts('a', 'a') }],
+    ['mc empty label', { kind: 'mc', prompt: 'P', options: [{ key: 'a', label: ' ' }, { key: 'b', label: 'y' }] }],
+    ['mc options not an array', { kind: 'mc', prompt: 'P', options: null }],
+    ['ou with options', { kind: 'ou', prompt: 'P', options: opts('a', 'b'), line: 1.5 }],
+    ['num with options', { kind: 'num', prompt: 'P', options: opts('a', 'b') }],
+    ['TOTAL_OU on an mc', { kind: 'mc', prompt: 'P', options: opts('a', 'b'), autoKey: 'TOTAL_OU' }],
+    ['MARGIN_BAND options missing min/max', { kind: 'mc', prompt: 'P', options: opts('a', 'b'), autoKey: 'MARGIN_BAND' }],
+    ['WINNER options not A and B', { kind: 'mc', prompt: 'P', options: opts('x', 'y'), autoKey: 'WINNER' }],
+    ['HALFTIME_LEADER with extra option', { kind: 'mc', prompt: 'P', options: opts('A', 'B', 'C'), autoKey: 'HALFTIME_LEADER' }],
+    ['unknown autoKey', { kind: 'mc', prompt: 'P', options: opts('a', 'b'), autoKey: 'NOPE' }],
+  ]
+  it.each(bad)('rejects %s', async (_name, custom) => {
+    const id = await season()
+    await drawQuestions(t.db, id)
+    await expect(swapQuestion(t.db, id, 2, { custom: custom as never })).rejects.toMatchObject({ code: 'INVALID' })
+  })
+  it('accepts a valid custom question of each kind', async () => {
+    const id = await season()
+    await drawQuestions(t.db, id)
+    await swapQuestion(t.db, id, 1, { custom: { kind: 'mc', prompt: 'Who wins {A}?', options: opts('A', 'B'), autoKey: 'WINNER' } })
+    await swapQuestion(t.db, id, 2, { custom: { kind: 'mc', prompt: 'Margin', options: band, autoKey: 'MARGIN_BAND' } })
+    await swapQuestion(t.db, id, 3, { custom: { kind: 'ou', prompt: 'Total', options: null, line: 40.5, autoKey: 'TOTAL_OU' } })
+    await swapQuestion(t.db, id, 21, { custom: { kind: 'num', prompt: 'Points', options: null } })
+    const rows = await qs(id)
+    expect(rows[0].prompt).toBe('Who wins Hawks?')
+    expect(rows.map((r) => r.kind).slice(0, 3)).toEqual(['mc', 'mc', 'ou'])
+    expect(rows[20].is_tiebreak).toBe(true)
+  })
+})
+
 describe('saveAnswer', () => {
   it('validates values against the question kind', async () => {
     const id = await season()
