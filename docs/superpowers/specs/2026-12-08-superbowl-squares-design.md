@@ -125,6 +125,8 @@ A new season can copy the previous season's player list and settings. Old season
 - Admin-only "paid" checkbox per player; players cannot edit it.
 - Display only the buy-in total, each payout, and who won which payout. The game does not transfer money.
 - Unpaid players: the admin may release their squares before the lock (their quota can then be reclaimed by others). Nothing automatic. **[My call]**
+- **Unpaid winner (owner's decision):** if the winner of a quarter or of trivia is flagged unpaid, the game highlights it to the admin and the **admin decides** what happens to that payout. The game takes no automatic action. Players cannot be removed after the lock.
+- **Unclaimed winning square (owner's decision):** the payout rolls over, as in §12.
 
 ## 14. Fairness and abuse protections (summary)
 
@@ -146,6 +148,19 @@ A new season can copy the previous season's player list and settings. Old season
 - The admin QR is generated client-side from the player link.
 - Local dev with `netlify dev`; tests use an in-memory database per Netlify's testing guidance.
 - Replace the prototype `index.html`; keep the existing look only if it is cheap (not required).
+
+## 15a. Visual design
+
+Owner's direction: **sleek, professional, easy to use**, using each season's **team logos and team colors**.
+
+- **Teams drive the look.** When the admin picks the two teams for a season, the game fetches each team's **logo and primary/secondary colors** and themes the whole app from them: headers, row/column labels, highlights, winner glow. Team A and Team B each keep their own color on their own axis, so the board reads at a glance. **[My call]** Default source is the team data in the score feed (ESPN's scoreboard data includes logo URLs and colors); the admin can override a color or upload a logo, and a clean text/initials badge is the fallback if a logo is missing. Logos are copied into the site's own storage at setup so the page doesn't depend on a third party being up on game night.
+- **Legibility over decoration.** Text on any team color must meet readable contrast (WCAG AA); if a team color fails, the app uses a darker/lighter tint or white/black text automatically. Two near-identical team colors (e.g., both blue) trigger a fallback accent for one team.
+- **Mobile first.** One thumb-friendly layout: a sticky header with both team logos and the live score; tabs for **Squares** (Q1/Q2/Q3/Final switcher), **Trivia**, **Winners**. Large tap targets for squares (zoom/pinch or a scrollable board so 100 cells stay tappable on a small phone); a clear confirmation before claiming; instant "taken" feedback.
+- **Clear states.** Unmistakable visuals for: my squares vs. others' squares vs. open squares; "🔒 Game locked" banner with the lock time; winning square highlight; quarter complete vs. in progress; trivia answered / unanswered / locked.
+- **Admin screen** shares the same styling but is organized as a short checklist: Setup → Players & QR codes → Questions → Lock → Enter results/payouts.
+- **Look and feel:** modern, uncluttered, generous spacing, one clean type family, subtle motion only (e.g., a winner highlight), dark text on light surfaces with team colors as accents. Light/dark mode is optional. **[My call]**
+- **Logos and trademark note:** the logos are used only inside a private, invite-only friends' game with no sales or advertising. The builder should still avoid presenting the site as NFL-affiliated.
+- The builder produces a mockup of the board and the trivia sheet for the owner to react to before the full build. **[My call]**
 
 ## 16. Testing expectations
 
