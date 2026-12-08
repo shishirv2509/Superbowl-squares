@@ -1,0 +1,7 @@
+node_modules/
+.netlify/
+.superpowers/
+dist/
+.env
+.env.*
+*.log
