@@ -31,7 +31,16 @@ function memStore(): BlobStore {
 const t = await makeTestDb()
 const blobs = memStore()
 await blobs.set('logos/SEA', new TextEncoder().encode(LOGO_SVG).buffer as ArrayBuffer, { metadata: { contentType: 'image/svg+xml' } })
-const api = createApi({ db: t.db, env, blobs })
+const rawApi = createApi({ db: t.db, env, blobs })
+// The in-memory PGlite server is ONE session. testdb.ts serialises pool.connect(), but db.sql
+// (pool.query) bypasses that, so e.g. the lookup_failures insert for a bad token could run inside
+// another request's open read-only snapshot and poison the session. Run API requests one at a time.
+let tail: Promise<unknown> = Promise.resolve()
+const api = (req: Request, ip: string): Promise<Response> => {
+  const run = tail.then(() => rawApi(req, ip).then(async (r) => new Response(await r.arrayBuffer(), { status: r.status, headers: r.headers })))
+  tail = run.catch(() => {})
+  return run
+}
 
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const init: RequestInit = { method, headers: { ...headers } }

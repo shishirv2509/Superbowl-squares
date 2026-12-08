@@ -19,6 +19,40 @@ const lock = (request: APIRequestContext, s: Seed) =>
   admin(request, 'POST', `/api/admin/seasons/${s.seasonId}/lock`, { confirmEmpty: true })
 const cell = (page: Page, row: number, col: number) => page.locator(`#board [data-cell="${row},${col}"]`)
 
+/**
+ * Lets a test hold one poll: the next GET /api/player/view is answered by the server at once
+ * (so its data is from *before* whatever the test does next) but delivered to the page only on release().
+ */
+/** Freeze the page clock so the 5 s poll only runs when the test calls page.clock.runFor(). */
+async function freezeClock(page: Page) {
+  const t0 = Date.now()
+  await page.clock.install({ time: t0 })
+  return () => page.clock.pauseAt(t0 + 1000)
+}
+
+async function holdNextView(page: Page) {
+  let armed = false
+  let fetched!: () => void, release!: () => void
+  let fetchedP = Promise.resolve(), gate = Promise.resolve()
+  await page.route('**/api/player/view', async (route) => {
+    if (!armed) return route.continue()
+    armed = false
+    const response = await route.fetch()
+    fetched()
+    await gate
+    await route.fulfill({ response })
+  })
+  return {
+    arm() {
+      armed = true
+      fetchedP = new Promise((r) => { fetched = r })
+      gate = new Promise((r) => { release = r })
+      return fetchedP
+    },
+    release: () => release(),
+  }
+}
+
 async function claimViaUi(page: Page, row: number, col: number) {
   await cell(page, row, col).click()
   const sheet = page.getByRole('dialog')
@@ -149,8 +183,10 @@ test('trivia answers autosave (multiple choice, over/under and the numeric tie-b
 
 test('after the admin locks: Game locked banner with time, no tapping, numbers shown, everyone\'s trivia answers', async ({ page, request }) => {
   const s = await reset(request)
-  await page.clock.install() // polling only runs when the test advances the clock
+  const pause = await freezeClock(page) // polling only runs when the test advances the clock
   await page.goto(`/p/${s.players.dana}`)
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
   // Marcus answers question 1 from his phone; Dana claims a square.
   const view = await (await request.get('/api/player/view', { headers: { 'x-player-token': s.players.marcus } })).json()
   const q1 = view.trivia.questions[0]
@@ -204,11 +240,12 @@ test('winners tab shows each quarter\'s winner and payout, and the winning squar
 
 test('polling runs every 5 s and pauses while the page is hidden', async ({ page, request }) => {
   const s = await reset(request)
-  await page.clock.install()
+  const pause = await freezeClock(page)
   let views = 0
   page.on('request', (r) => { if (r.url().endsWith('/api/player/view')) views++ })
   await page.goto(`/p/${s.players.dana}`)
   await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
   await expect.poll(() => views).toBe(1)
   await page.clock.runFor(5000)
   await expect.poll(() => views).toBe(2)
@@ -240,6 +277,76 @@ test('player names are rendered as text, never as HTML', async ({ page, request 
   await page.goto(`/p/${evil.token}`)
   await expect(page.getByTestId('me')).toContainText('<i>Bo</i> <b>X')
   await expect(page.locator('[data-testid=me] i')).toHaveCount(0)
+})
+
+test('race: a stale poll in flight during a claim neither hides the claim nor the TAKEN refresh', async ({ page, request }) => {
+  const s = await reset(request)
+  const pause = await freezeClock(page)
+  const hold = await holdNextView(page)
+  await page.goto(`/p/${s.players.dana}`)
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
+
+  // 1. Successful claim while a pre-claim poll is still in flight.
+  let fetched = hold.arm()
+  await page.clock.runFor(5000) // poll starts; the server answers with the board before the claim
+  await fetched
+  const claimed = page.waitForResponse('**/api/player/claim')
+  await claimViaUi(page, 4, 4)
+  expect((await claimed).status()).toBe(200)
+  hold.release() // the stale poll lands after the claim
+  await expect(cell(page, 4, 4)).toHaveClass(/\bmine\b/)
+  await expect(page.locator('#metaL')).toContainText('1 of 5')
+  await page.waitForTimeout(500)
+  await expect(cell(page, 4, 4)).toHaveClass(/\bmine\b/) // still mine: the stale view was discarded
+
+  // 2. TAKEN while a stale poll is in flight: the refresh is queued, not dropped.
+  fetched = hold.arm()
+  await page.clock.runFor(5000)
+  await fetched
+  expect((await asPlayer(request, s.players.marcus, 'claim', { quarter: 'Q1', row: 5, col: 5 })).ok()).toBe(true)
+  const refused = page.waitForResponse('**/api/player/claim')
+  await claimViaUi(page, 5, 5)
+  expect((await refused).status()).toBe(409)
+  await page.waitForTimeout(200)
+  hold.release()
+  await expect(page.locator('#toast')).toContainText('Marcus')
+  await expect(cell(page, 5, 5)).toHaveText('MT')
+  await expect(cell(page, 4, 4)).toHaveClass(/\bmine\b/)
+})
+
+test('race: a stale poll landing during a trivia save does not revert the answer', async ({ page, request }) => {
+  const s = await reset(request)
+  const pause = await freezeClock(page)
+  const hold = await holdNextView(page)
+  await page.goto(`/p/${s.players.dana}`)
+  await expect(page.locator('#board [data-cell]')).toHaveCount(100)
+  await pause()
+  await page.getByRole('tab', { name: 'Trivia' }).click()
+  const q1 = page.locator('#qs .q').nth(0).locator('button.o')
+  await q1.nth(0).click()
+  await expect(page.locator('#qs .q').nth(0)).toContainText('Saved')
+
+  const fetched = hold.arm()
+  await page.clock.runFor(5000) // poll fetched while option 1 is still the saved answer
+  await fetched
+  const saved = page.waitForResponse('**/api/player/answer')
+  await q1.nth(1).click()
+  expect((await saved).status()).toBe(200)
+  hold.release()
+  await page.waitForTimeout(500)
+  await expect(q1.nth(1)).toHaveClass(/\bsel\b/)
+  await expect(q1.nth(0)).not.toHaveClass(/\bsel\b/)
+
+  // Answering another question must not resurrect the old answer on question 1.
+  await page.locator('#qs .q').nth(1).locator('button.o').first().click()
+  await expect(page.locator('#qs .q').nth(1)).toContainText('Saved')
+  await expect(q1.nth(1)).toHaveClass(/\bsel\b/)
+  await expect(q1.nth(0)).not.toHaveClass(/\bsel\b/)
+
+  await page.reload()
+  await page.getByRole('tab', { name: 'Trivia' }).click()
+  await expect(page.locator('#qs .q').nth(0).locator('button.o').nth(1)).toHaveClass(/\bsel\b/)
 })
 
 test('/p/garbage says you are not on the list', async ({ page }) => {

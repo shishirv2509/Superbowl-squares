@@ -9,7 +9,7 @@ const QLABEL = { Q1: 'Q1', Q2: 'Q2', Q3: 'Q3', FINAL: 'FINAL' }
 const QNAME = { Q1: 'Q1', Q2: 'Q2', Q3: 'Q3', FINAL: 'Final' }
 
 const $ = (id) => document.getElementById(id)
-const state = { view: null, raw: '', tab: 'sq', quarter: 'Q1', inflight: false, pending: new Map(), drafts: new Map(), seq: new Map(), saveTimers: new Map(), toastTimer: 0 }
+const state = { view: null, raw: '', tab: 'sq', quarter: 'Q1', gen: 0, writes: 0, squareBusy: false, chains: new Map(), pending: new Map(), drafts: new Map(), seq: new Map(), saveTimers: new Map(), toastTimer: 0 }
 
 // ---------- tiny DOM helper ----------
 function h(tag, props, ...kids) {
@@ -74,11 +74,33 @@ function tokenFromPath() {
   try { return decodeURIComponent(m[1]).trim() } catch { return null }
 }
 
-async function refresh() {
-  if (state.inflight) return
-  state.inflight = true
+// Writes (claim / release / answer) bump `gen` when they start and when they finish. A view whose
+// request started before the latest bump, or that arrives while a write is still in flight, may predate
+// that write, so it is thrown away rather than rendered. A refresh asked for while one is running is
+// queued (not dropped), and the returned promise settles once a view fetched after the ask is applied.
+async function write(fn) {
+  state.writes++; state.gen++
+  try { return await fn() } finally { state.writes--; state.gen++ }
+}
+
+let refreshing = null
+let again = false
+function refresh() {
+  if (refreshing) { again = true; return refreshing }
+  refreshing = (async () => {
+    try {
+      do { again = false; await fetchView() } while (again)
+    } finally { refreshing = null }
+  })()
+  return refreshing
+}
+
+async function fetchView() {
+  const gen = state.gen
   try {
     const view = await request('/api/player/view')
+    if (state.writes > 0) return // the write's own refresh will fetch after it lands
+    if (gen !== state.gen) { again = true; return } // started before a write finished: stale
     const raw = JSON.stringify(view)
     if (raw !== state.raw) { state.raw = raw; state.view = view; render() }
     $('gate').hidden = true
@@ -89,12 +111,10 @@ async function refresh() {
       stopPolling()
       gate('\u{1F6AB}', "You're not on the list", 'This link is not valid. Ask the organizer for your personal link or QR code.')
     } else if (err instanceof ApiError && err.status === 403) {
-      gate('⏳', 'Too many attempts', 'Please wait a few minutes and try your link again.')
+      gate('\u23F3', 'Too many attempts', 'Please wait a few minutes and try your link again.')
     } else if (!state.view) {
       gate('\u{1F4F6}', "Can't reach the game", 'Check your connection. Retrying automatically...')
     }
-  } finally {
-    state.inflight = false
   }
 }
 
@@ -249,7 +269,7 @@ $('sheet-ok').addEventListener('click', async () => {
 
 function tapCell(row, col) {
   const v = state.view
-  if (!v || v.season.locked) return
+  if (!v || v.season.locked || state.squareBusy) return // ignore taps while a claim/release is in flight
   const q = state.quarter
   const s = v.boards[q].squares.find((x) => x.row === row && x.col === col)
   const cap = v.season.squaresPerPlayer
@@ -266,10 +286,12 @@ function tapCell(row, col) {
 }
 
 async function send(kind, quarter, row, col) {
+  state.squareBusy = true
   try {
-    await request(`/api/player/${kind}`, { method: 'POST', body: { quarter, row, col } })
+    await write(() => request(`/api/player/${kind}`, { method: 'POST', body: { quarter, row, col } }))
     $('toast').hidden = true
   } catch (err) {
+    state.squareBusy = false
     await refresh()
     const code = err instanceof ApiError ? err.code : null
     const cap = state.view?.season.squaresPerPlayer
@@ -281,6 +303,7 @@ async function send(kind, quarter, row, col) {
     else toast(err instanceof ApiError && err.status ? (err.message || 'Something went wrong.') : 'No connection - try again.')
     return
   }
+  state.squareBusy = false
   await refresh()
 }
 
@@ -438,29 +461,39 @@ async function saveAnswer(q, value) {
   const v = state.view
   if (!v || v.season.locked) return
   const live = v.trivia.questions.find((x) => x.id === q.id)
-  const before = live.myAnswer
   const seq = (state.seq.get(q.id) ?? 0) + 1
   state.seq.set(q.id, seq)
-  live.myAnswer = value
+  live.myAnswer = value // optimistic; polls are discarded while the save is in flight
   state.pending.set(q.id, 'saving')
   if (q.kind === 'num') updateCardChip(live)
   else renderTrivia(v)
+  // One save per question at a time, and only the latest value is sent.
+  const prev = state.chains.get(q.id) ?? Promise.resolve()
+  const job = prev.then(() => (state.seq.get(q.id) === seq
+    ? write(() => request('/api/player/answer', { method: 'POST', body: { questionId: q.id, value } }))
+    : 'superseded'))
+  state.chains.set(q.id, job.catch(() => {}))
   try {
-    await request('/api/player/answer', { method: 'POST', body: { questionId: q.id, value } })
-    if (state.seq.get(q.id) !== seq) return // a newer answer for this question is on its way
-    state.pending.delete(q.id)
-    if (state.drafts.get(q.id) === value) state.drafts.delete(q.id)
-    state.raw = JSON.stringify(v) // the server now matches what is shown
-    if (q.kind === 'num') { updateCardChip(live); renderTriviaProgress() } else renderTrivia(v)
+    if ((await job) === 'superseded') return
   } catch (err) {
+    if (state.seq.get(q.id) !== seq) return
     state.pending.delete(q.id)
-    live.myAnswer = before
     state.drafts.delete(q.id)
     if (err instanceof ApiError && err.code === 'LOCKED') toast('The game is locked - answers can no longer change.')
     else toast(err instanceof ApiError && err.status ? `Not saved: ${err.message}` : 'Not saved - no connection. Try again.')
-    state.raw = ''
+    state.raw = '' // re-render from what the server holds
     await refresh()
+    return
   }
+  if (state.seq.get(q.id) !== seq) return // a newer answer for this question is on its way
+  state.pending.delete(q.id)
+  if (state.drafts.get(q.id) === value) state.drafts.delete(q.id)
+  // Re-read state.view: it may have been replaced while the save was in flight.
+  const cur = state.view.trivia.questions.find((x) => x.id === q.id)
+  if (cur) cur.myAnswer = value
+  if (q.kind === 'num') { if (cur) updateCardChip(cur); renderTriviaProgress() } else renderTrivia(state.view)
+  state.raw = '' // force the next view (fetched after the save) to be applied
+  await refresh()
 }
 
 function renderTriviaProgress() {
