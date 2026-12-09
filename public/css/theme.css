@@ -153,3 +153,5 @@ table.board{border-collapse:separate;border-spacing:3px}
 .center{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 24px}
 .center h1{font-size:24px;margin:16px 0 8px}.center p{color:var(--mute);margin:0 0 8px;max-width:320px}
 .center .big{font-size:56px;line-height:1}
+.center .org{margin-top:24px;font-size:14px}
+.center .org a{color:var(--mute);text-decoration:underline;display:inline-block;min-height:44px;line-height:44px;padding:0 12px}
