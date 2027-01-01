@@ -4,6 +4,7 @@ import { makeTestDb } from './helpers/testdb'
 import { createSeason } from '../netlify/lib/seasons'
 import { lockGame } from '../netlify/lib/lock'
 import { runTick, config } from '../netlify/functions/tick'
+import { GAME_DAY_ET, isGameDay } from '../netlify/lib/gameday'
 import type { FeedSnapshot, ScoreFeed } from '../netlify/lib/scorefeed/types'
 
 let t: Awaited<ReturnType<typeof makeTestDb>>
@@ -30,7 +31,29 @@ beforeAll(async () => { t = await makeTestDb() })
 afterAll(async () => { await t.stop() })
 
 describe('tick config', () => {
-  it('runs every minute', () => { expect(config.schedule).toBe('* * * * *') })
+  it('runs every minute on Feb 14 and 15 (UTC) only', () => { expect(config.schedule).toBe('* * 14,15 2 *') })
+
+  it('the schedule covers every minute of Eastern game day', () => {
+    const [, , days, month] = config.schedule.split(' ')
+    const start = new Date(`${GAME_DAY_ET}T00:00:00-05:00`)
+    for (let m = 0; m < 24 * 60; m += 1) {
+      const t = new Date(start.getTime() + m * 60_000)
+      expect(isGameDay(t)).toBe(true)
+      expect(String(t.getUTCMonth() + 1)).toBe(month)
+      expect(days.split(',')).toContain(String(t.getUTCDate()))
+    }
+  })
+})
+
+describe('isGameDay', () => {
+  it('is true only on the Eastern game date', () => {
+    expect(isGameDay(new Date(`${GAME_DAY_ET}T05:00:00Z`))).toBe(true) // midnight Eastern
+    expect(isGameDay(new Date(`${GAME_DAY_ET}T04:59:00Z`))).toBe(false) // 11:59 PM the night before
+    expect(isGameDay(new Date('2027-02-15T04:59:00Z'))).toBe(true) // 11:59 PM Eastern on game day
+    expect(isGameDay(new Date('2027-02-15T05:00:00Z'))).toBe(false) // midnight after
+    expect(isGameDay(new Date('2027-01-01T12:00:00Z'))).toBe(false)
+    expect(isGameDay(new Date('2028-02-14T23:00:00Z'))).toBe(false) // same date next year
+  })
 })
 
 describe('runTick', () => {

@@ -27,7 +27,7 @@ Players (`/p/<token>`): see the boards and claim or release squares until the lo
 
 - Static HTML/CSS/JS in `public/` (no build step), routed by `netlify.toml`: `/p/*` serves the player page, `/admin` the admin page. The API function claims `/api/*` itself through its `config.path` (no redirect rule). `netlify.toml` also sets security headers (Content-Security-Policy, nosniff, no referrer) for every path.
 - `netlify/functions/api.ts`: the JSON API (admin cookie session; player token in the `x-player-token` header).
-- `netlify/functions/tick.ts`: a scheduled function (every minute) that polls ESPN for seasons whose game is about to start or in progress. It never locks a season.
+- `netlify/functions/tick.ts`: a scheduled function that polls ESPN for seasons whose game is about to start or in progress. It runs every minute on game day only (`GAME_DAY_ET` in `netlify/lib/gameday.ts`, US Eastern time) and does nothing on any other day, so the database can sleep. It never locks a season.
 - `netlify/lib/`: the services (seasons, squares, lock, trivia, scores, views, auth) and pure rules in `netlify/lib/rules/`.
 - Netlify Database (Postgres) for all game state; schema in `netlify/database/migrations/`, applied by Netlify on deploy.
 - Netlify Blobs (`logos` store) for team logos.

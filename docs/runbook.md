@@ -55,7 +55,7 @@ If a preview also fails, stop and report the exact error and deploy log URL to N
 On the FIRST deploy (the preview, if you made one, otherwise the first production deploy) run the `/api/player/view` curl smoke test from Post-deploy verification step 2 against that deploy's URL straight away. The API is routed only by the function's own `config.path: '/api/*'` (there is deliberately no `/api/*` redirect in `netlify.toml`); a 404 HTML page instead of the JSON `{"error":"NOT_FOUND",...}` means routing is wrong.
 
 Notes:
-- The scheduled function (`tick`, every minute) runs on production deploys only. A preview deploy will not poll scores. (Nothing ever locks a game automatically; see Game-day checklist.)
+- The scheduled function (`tick`, every minute on game day only) runs on production deploys only. A preview deploy will not poll scores. (Nothing ever locks a game automatically; see Game-day checklist.)
 - A deploy preview gets its own database branch forked from production data, and preview URLs are public. Do not use a preview for a real game.
 - Never edit, rename or delete an applied migration; add a new one instead.
 - Env vars set after a deploy only apply to the next deploy: redeploy after changing them.
@@ -85,7 +85,7 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
    ```
 4. Netlify dashboard
    - Deploys: the production deploy is "Published" and the log shows the migration `20261208000000_init` applied.
-   - Logs and metrics > Functions: `api` and `tick` are both listed. Under `tick`, a "Scheduled" badge and an invocation roughly every minute (production deploys only). Open its log; each run should finish without errors (a quiet run logs nothing).
+   - Logs and metrics > Functions: `api` and `tick` are both listed. Under `tick`, a "Scheduled" badge. It runs only on Feb 14 and 15 (UTC), so outside game day you will see no invocations; that is expected. Open its log; each run should finish without errors (a quiet run logs nothing).
    - Database: the site shows a Netlify Database with the tables from the migration.
    - Blobs: a `logos` store appears after the first logo upload.
 5. One end-to-end pass: in `/admin` create a throwaway season named `TEST lock`, add a player, open the player link on a phone, claim a square, then press Lock in `/admin` (the board numbers appear on the phone within a few seconds). Then delete nothing: just do not reuse that season for the real game, or create the real season fresh.
@@ -124,7 +124,7 @@ Replace `$SITE` with the production URL (for example `https://your-site.netlify.
   curl -s -b /tmp/sq.jar -X POST "$SITE/api/admin/seasons/<season id>/poll"   # {"changedQuarters":["Q1",...]} when the feed matched the game
   ```
   An empty `changedQuarters` before any quarter has ended is normal; an error or a never-changing result during a live game means the team abbreviations or the feed need attention. Ignore the throwaway season afterwards.
-- [ ] Lock manually before the anthem and coin toss; there is no auto-lock. Some trivia questions settle then, so answers must be frozen first. Nothing locks the game if you forget. The kickoff time is informational for players and starts score polling 15 minutes before it, so it must still be right, in the correct time zone.
+- [ ] Lock manually before the anthem and coin toss; there is no auto-lock. Some trivia questions settle then, so answers must be frozen first. Nothing locks the game if you forget. The kickoff time is informational for players and starts score polling 15 minutes before it, so it must still be right, in the correct time zone. Automatic polling happens only on game day (`GAME_DAY_ET` in `netlify/lib/gameday.ts`); on any other day use the manual poll above.
 - [ ] Before lock: check players x cap = 100 and everyone who should be in has a working link. Squares left empty can be confirmed at manual lock; they simply cannot win (their quarter's prize rolls over).
 - [ ] At lock: see below.
 - [ ] During the game: scores should arrive from ESPN automatically within about a minute of each quarter ending. If a quarter has no score a few minutes after it ended, enter it manually.
@@ -155,7 +155,7 @@ If a player loses their link or it leaks: admin page, find the player, the playe
 ## Known limits
 
 - The ESPN scoreboard (`site.api.espn.com`) is an unofficial feed: it can change or be down. Manual score entry is the supported fallback.
-- The scheduled function runs on production deploys only, at most once a minute. Scores can therefore arrive up to a minute after a quarter ends.
+- The scheduled function runs on production deploys only, at most once a minute, so scores can arrive up to a minute after a quarter ends. It runs only on game day. For a new year's game, change `GAME_DAY_ET` and the tick's `schedule` together; `tests/tick.test.ts` checks that they agree.
 - Overtime: the final score includes overtime; a quarter-winner is never recorded for overtime periods separately.
 - The app tracks money; it does not move it.
 - Netlify Database costs credits while active, and each deploy preview uses a database branch.
